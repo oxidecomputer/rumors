@@ -35,7 +35,7 @@ pub const CREDENTIALS_FILE: &str = "credentials.pem";
 
 /// The target and message of the event a node logs when it creates the
 /// network's credentials.
-pub const CREATED_CREDENTIALS: &str = "kv::credentials::store: created";
+pub const CREATED_CREDENTIALS: &str = "kv::credentials: created";
 
 /// The content type of the example's form-encoded writes.
 pub const FORM: &str = "application/x-www-form-urlencoded";

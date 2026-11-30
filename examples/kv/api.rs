@@ -1,31 +1,66 @@
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use axum::Json;
+use axum::extract::State;
+
+use crate::node::Node;
+use crate::table::{Key, Value};
+
 /// ## Read operations
 ///
 /// ### Getting the whole table
-mod list;
+pub async fn list(State(node): State<Arc<Node>>) -> Json<BTreeMap<Key, Value>> {
+    Json(node.entries())
+}
+
+use axum::extract;
+use axum::http::StatusCode;
 
 /// ### Reading a specific key
-mod read;
+pub async fn read(
+    State(node): State<Arc<Node>>,
+    extract::Path(key): extract::Path<Key>,
+) -> Result<String, StatusCode> {
+    node.get(&key)
+        .map(Value::into_inner)
+        .ok_or(StatusCode::NOT_FOUND)
+}
+
+use crate::table::Update;
 
 /// ## Write operations
-mod update;
+pub async fn update(node: &Node, updates: &[Update]) -> Result<StatusCode, (StatusCode, String)> {
+    match node.update(updates).await {
+        Ok(()) => Ok(StatusCode::NO_CONTENT),
+        Err(e) => Err((StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}"))),
+    }
+}
+
+use axum::Form;
 
 /// ### Setting the value for a key (or the values for several keys)
-mod insert;
+pub async fn insert(
+    State(node): State<Arc<Node>>,
+    Form(pairs): Form<BTreeMap<Key, Value>>,
+) -> Result<StatusCode, (StatusCode, String)> {
+    let updates: Vec<Update> = pairs
+        .into_iter()
+        .map(|(key, value)| Update::insert(key, value))
+        .collect();
+    update(&node, &updates).await
+}
 
 /// ### Deleting keys
-mod remove;
-
-use std::sync::Arc;
+pub async fn remove(
+    State(node): State<Arc<Node>>,
+    extract::Path(key): extract::Path<Key>,
+) -> Result<StatusCode, (StatusCode, String)> {
+    update(&node, &[Update::remove(key)]).await
+}
 
 use axum::Router;
 use axum::routing::get;
-
-use crate::node::Node;
-
-use insert::insert;
-use list::list;
-use read::read;
-use remove::remove;
 
 /// ## Putting the whole API together
 pub fn router(node: Arc<Node>) -> Router {

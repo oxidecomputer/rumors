@@ -22,13 +22,55 @@ impl Replica {
     }
 }
 
+use futures::StreamExt;
+
 /// ## Updating the replica, and keeping it up to date
 ///
 /// ### Keeping up to date with every update
-mod keep_updated;
+impl Replica {
+    pub async fn keep_updated(self) {
+        let mut updates = self.peer.causal_messages();
+        while let Some(Some((version, update))) =
+            self.stop.run_until_cancelled(updates.next()).await
+        {
+            self.table.send_modify(|table| {
+                if let Some(obsolete) = table.update(version, &update) {
+                    self.peer.redact(&obsolete);
+                }
+            });
+        }
+    }
+}
+
+use rumors::error::EncodeError;
 
 /// ### Sending local updates
-mod update;
+impl Replica {
+    pub async fn update(&self, updates: &[Update]) -> Result<(), EncodeError> {
+        if let Some(sent) = self.peer.send_all(updates.iter().cloned())? {
+            let mut table = self.table.subscribe();
+            let applied = table.wait_for(|table| sent <= table.applied);
+            self.stop.run_until_cancelled(applied).await;
+        }
+        Ok(())
+    }
+}
+
+use std::collections::BTreeMap;
+
+use crate::table::{Key, Value};
 
 /// ### Reading the current state
-mod read;
+impl Replica {
+    pub fn get(&self, key: &Key) -> Option<Value> {
+        self.table.borrow().get(key).cloned()
+    }
+
+    pub fn entries(&self) -> BTreeMap<Key, Value> {
+        self.table
+            .borrow()
+            .iter()
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect()
+    }
+}

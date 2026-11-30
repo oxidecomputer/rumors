@@ -13,7 +13,6 @@ mod node;
 ///
 /// ## Credentials for membership in the gossip network
 mod credentials;
-
 /// ## Configuring mTLS using our credentials
 mod tls;
 
@@ -29,19 +28,29 @@ mod cli;
 /// # Configuring `tracing`
 mod log_to_stderr;
 
+use std::net::SocketAddr;
+
+use anyhow::{Context, Result};
+use tokio::net::TcpListener;
+
 /// # And finally... `main()`
-mod listen;
+///
+/// Okay, we're *almost* at `main()`, just one more helper function:
+async fn listen(addr: SocketAddr) -> Result<(SocketAddr, TcpListener)> {
+    let listener = TcpListener::bind(addr)
+        .await
+        .with_context(|| format!("listening on {addr}"))?;
+    Ok((listener.local_addr()?, listener))
+}
 
 use std::error::Error;
 
-use anyhow::Result;
 use clap::Parser;
 use tracing::{error, info};
 
 use crate::api::router;
 use crate::cli::Cli;
 use crate::credentials::Credentials;
-use crate::listen::listen;
 use crate::log_to_stderr::log_to_stderr;
 use crate::node::Node;
 use crate::tls::Tls;

@@ -47,7 +47,7 @@
 //!
 //! ```bash
 //! $ cargo run --release --example kv -- --http 8000 --gossip 9000
-//! INFO kv::credentials::store: created path=kv-credentials/credentials.pem
+//! INFO kv::credentials: created path=kv-credentials/credentials.pem
 //! INFO kv: listening gossip=0.0.0.0:9000 http=127.0.0.1:8000
 //! ```
 //!
