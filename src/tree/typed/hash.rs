@@ -3,89 +3,46 @@ use std::fmt::{self, Debug};
 use hmac::{Hmac, KeyInit, Mac};
 use sha2::{Sha256, digest::Output};
 
-/// Width in bytes of the subtree digests exchanged during gossip.
-///
-/// [`struct@Hash`] gives the margin calculation that justifies this width.
+/// Width in bytes of the Merkle digests exchanged during gossip.
 pub(crate) const MERKLE_HASH_LEN: usize = 16;
 
-/// Bytes in a leaf address: the full HMAC-SHA-256 output, one byte per tree
-/// level.
+/// Bytes in a full path to a leaf: one byte per 256-ary tree level.
 pub const PATH_LEN: usize = 32;
 
-/// A subtree's digest: HMAC-SHA-256 under the network's hash key ([`HashKey`])
-/// over the subtree's canonical layout, truncated to its leading 16 bytes.
+/// The Merkle digest of a subtree.
 ///
-/// Each node caches its digest, and listings carry it: replicas compare a
-/// listed digest with their own subtree's at the same trie position, so equal
-/// version sets have equal digests and listing a node costs no hashing. A
-/// leaf's digest commits the bytes of its path below its trie position; a
-/// branch's commits its prefix and its children's radixes and digests. Message
-/// payloads enter neither. Every preimage starts with a kind tag and the height
-/// of the trie position the digest describes ([`HashKey::leaf`],
-/// [`HashKey::branch`]), so leaves and branches, and nodes at different
-/// heights, hash in separate domains.
+/// This is the result of HMAC-SHA-256 under the network's [`HashKey`] over the
+/// subtree's canonical layout, truncated to the leading 16 bytes of the hash.
 ///
 /// The key is derived from the network's secret
-/// ([`NetworkKeys`](crate::network::NetworkKeys)), so every digest anyone sees,
-/// on the wire or in memory, is a MAC that nobody outside the network can
-/// compute. Leaf paths are keyed too ([`PathKey`]), so the inputs of leaf
-/// digests are hidden as well.
+/// ([`NetworkKeys`](crate::network::NetworkKeys)), which prevents anyone who
+/// hasn't ever joined the network from precomputing digests. Since all peers
+/// joining the network are assumed to be authenticated, this prevents any party
+/// who is not already entirely trusted from using indirect influence over peer
+/// behavior (e.g. sending out-of-band messages to peers, or manipulating
+/// network topology) from grinding hashes to engineer a non-accidental
+/// collision.
 ///
-/// Both these digests and leaf paths use SHA-256 because current processors
-/// compute it in hardware: the SHA extensions on x86 and the SHA-2 extensions
-/// on Arm. `sha2` detects them at run time on x86, and on Arm under Linux,
-/// Android, and Apple's systems; elsewhere it uses them only when the build
-/// enables the target feature.
-///
-/// # Width
-///
-/// Each listed child carries a digest, so the width is the largest part of a
-/// listing's cost on the wire, and we choose it as narrow as the failure it
-/// risks allows. That failure is a *false match*: two differing subtrees whose
-/// digests agree. A false match is silent loss. The descent settles that
-/// comparison and skips the data exchange beneath it, so neither side learns of
-/// the messages the other holds there, and once the shared causal history
-/// advances past them, the causal sieve treats the missing messages as
-/// redacted.
-///
-/// HMAC-SHA-256 is a pseudorandom function of its input under a secret key, so
-/// for anyone without the key, the digests of two differing subtrees agree with
-/// probability 2⁻⁸ʷ for a width of `w` bytes, independently per comparison:
-/// 2⁻¹²⁸ at 16 bytes. Only corresponding subtrees are compared, so the risk
-/// grows with the number of comparisons, not with the number of pairs of nodes
-/// in either tree. Take a deliberately absurd lifetime: 10⁶ peers, each running
-/// 10⁴ sessions a day of 10³ comparisons each, for 36,500 days. That is about
-/// 3.7 × 10¹⁷ comparisons, or 2⁵⁸, so the chance of any false match over that
-/// whole lifetime is at most about 2⁵⁸ × 2⁻¹²⁸ = 2⁻⁷⁰.
-///
-/// That bound also holds for inputs an adversary outside the peers steers.
-/// Versions are deterministic, so such an adversary can infer them, and it can
-/// choose when peers insert and gossip. Were the digest an unkeyed hash, it
-/// could search offline for two version sets whose digests collide at one trie
-/// position, a birthday search of about 2⁶⁴ evaluations at this width, and then
-/// make those versions arise. Without the key it can evaluate no digest
-/// offline. It can only collect the digests listings carry, and a collision
-/// among those at one position takes about 2⁶⁴ distinct states of one node,
-/// each made by insertions or redactions and listed in a session. Whoever holds
-/// the secret can evaluate every digest, so a leaked secret permits the offline
-/// search for the network's whole life, since the secret cannot be rotated
-/// without moving every path (see `NetworkSecret`). This design should be
-/// considered defense-in-depth against a highly improbable adversary model:
-/// engineering such a collision would require substantial, though not
-/// unthinkable, resources, perfect awareness by the attacker of the contents of
-/// the gossip network, and for the gossip network to remain entirely static and
-/// predictable while the offline attack is carried out. Consequently, it is an
-/// intentional design choice to keep the Merkle digest width 16 bytes rather
-/// than the 32 bytes which would decisively prevent such attacks even without a
-/// keyed hash: we near-halve the metadata bandwidth required for
-/// synchronization in so doing, and the keyed hash is a patch to raise the bar
-/// back up to "you must compromise a peer to compromise the set of messages".
-///
-/// Leaf paths instead keep the full 32-byte [`PathHash`]. A path is a storage
-/// address: a collision between *any* two versions would make them occupy the
-/// same slot, so that risk grows with the number of pairs of versions,
-/// quadratically in the number of versions. Keeping all 256 bits makes it
-/// negligible across the whole population of versions.
+/// There's a deliberate tradeoff being made here: the network keys are
+/// *non-rotatable*, since they key every path in the tree, which means that any
+/// *former* peer (even if application logic would reject them authenticating as
+/// a peer directly) could still hold the network keys and thereby perform such
+/// a precomputation attack. If a peer's authorization to join the network could
+/// be revoked by the application *and* it is in-model to assume that an
+/// adversary could have captured the network secret of the revoked peer (but
+/// not controlled the peer's protocol behavior prior to revocation -- that's
+/// always off-model, since peers are always fully trusted!), *and* if the
+/// adversary has perfect control over all messages sent anywhere in the network
+/// either via control of topology or global application message ordering, *and*
+/// if the adversary has access to enough hashing power to grind a 128-bit
+/// collision during such a period of total control or quiescence... *only then*
+/// does this represent an opportunity for the adversary to engineer a hash
+/// collision. Such a collision could only be used to redact existing messages
+/// prematurely (i.e. without legitimate peers issuing such redaction), and not
+/// to insert new messages of any kind. It's hard to imagine how this scenario
+/// could possibly come to pass without the adversary also having direct control
+/// of the peer *while the peer is un-revoked* in which case they could do
+/// anything, so we permit this potentiality in exchange for halving our digests.
 #[derive(Copy, Clone, Eq, PartialEq, Ord, PartialOrd, Hash, Default)]
 #[repr(transparent)]
 pub struct Hash([u8; MERKLE_HASH_LEN]);
@@ -119,7 +76,10 @@ const BRANCH_HEADER_LEN: usize = 3 * size_of::<u8>() + size_of::<u16>();
 pub(crate) const MAX_BRANCH_PREIMAGE_LEN: usize =
     BRANCH_HEADER_LEN + PATH_LEN + CHILD_RECORD_LEN * (u8::MAX as usize + 1);
 
-/// The most bytes the typed tree's hashing holds at once on one thread.
+/// The maximum bytes allocated transiently while computing a hash.
+///
+/// This is used when computing synchronization budget quotas to ensure that we
+/// account for all the memory that could be used.
 ///
 /// Computing a branch's hash allocates its preimage, a record per child, and
 /// frees it before the hash returns; the node keeps only the hash. Hashing
@@ -154,13 +114,10 @@ impl From<Hash> for [u8; MERKLE_HASH_LEN] {
     }
 }
 
-/// A full-width, 32-byte HMAC-SHA-256 output: a leaf path.
+/// A full-width, 32-byte path from the root to a leaf.
 ///
-/// [`Path::for_leaf`](super::Path::for_leaf) hashes a version's canonical
-/// encoding at this width, keyed by [`PathKey`]. Any two versions sharing an
-/// address would compete for one leaf, so paths retain all 256 bits. The
-/// shorter [`struct@Hash`] compares corresponding subtrees rather than
-/// assigning storage addresses.
+/// [`Path::for_leaf`](super::Path::for_leaf) hashes a version's encoding at
+/// this width, keyed by [`PathKey`].
 pub struct PathHash([u8; PATH_LEN]);
 
 /// Format a leaf address digest as hexadecimal.
@@ -186,23 +143,6 @@ pub(crate) const HMAC_KEY_LEN: usize = size_of::<Output<Sha256>>();
 /// The keyed hash that derives a network's leaf paths: HMAC-SHA-256 under the
 /// path key, which the network's key schedule derives from its secret
 /// ([`NetworkKeys`](crate::network::NetworkKeys)).
-///
-/// Keying the paths makes where a version lands unpredictable to anyone without
-/// the secret, so no one outside the network can choose versions that crowd one
-/// subtree, and independently seeded networks place even identical versions at
-/// unrelated addresses. It also hides the inputs of leaf digests
-/// ([`HashKey::leaf`]), which hash a path's bytes below the leaf's place in the
-/// trie: a descent puts a path's bytes on the wire, as listing radixes, only
-/// down to the depth where it parts from every other path either replica holds.
-///
-/// HMAC rather than a keyed prefix on a plain SHA-256 input rules out length
-/// extension, for about one more SHA-256 compression per path. Constructing a
-/// key absorbs the key's two padded key blocks once, so each path then costs
-/// the two compressions of a short message: one inner, one outer.
-///
-/// The keyed state is a function of the secret, so it is cleared when a key
-/// drops, through the `zeroize` support of the `hmac` and `sha2` crates, as the
-/// same best-effort hygiene as `NetworkSecret`'s own.
 #[derive(Clone)]
 pub struct PathKey(Hmac<Sha256>);
 
@@ -246,20 +186,6 @@ impl Debug for PathKey {
 ///
 /// The network's key schedule derives the key from its secret
 /// ([`NetworkKeys`](crate::network::NetworkKeys)).
-///
-/// It is the tree's only digest function: every node digest ([`struct@Hash`])
-/// is one evaluation of it over the node's canonical layout, which
-/// [`leaf`](Self::leaf) and [`branch`](Self::branch) build. [`struct@Hash`]
-/// says why the digests are keyed, and the key schedule's docs say why the hash
-/// key, the path key and the public network identifier reveal nothing about one
-/// another.
-///
-/// Constructing a key absorbs its two padded key blocks once, so each digest
-/// then costs the compressions of its preimage, plus one outer compression over
-/// the 32-byte inner hash.
-///
-/// The keyed state is a function of the secret, so it is cleared when a key
-/// drops, as [`PathKey`]'s is.
 #[derive(Clone)]
 pub struct HashKey(Hmac<Sha256>);
 

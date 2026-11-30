@@ -146,7 +146,7 @@ impl<T: Send + Sync + 'static, B: MaybeBookmark> Peer<T, B> {
     /// Iterate through a stream of every message in this [`Peer`], however it
     /// arrived, in arbitrary (*non-causal*) order.
     ///
-    /// See [`UnorderedMessages`] for details.
+    /// See [`UnorderedMessages`].
     pub fn unordered_messages(&self) -> UnorderedMessages<T> {
         self.replica.unordered_messages()
     }
@@ -155,7 +155,7 @@ impl<T: Send + Sync + 'static, B: MaybeBookmark> Peer<T, B> {
     /// `since`, then everything learned afterwards, in arbitrary (*non-causal*)
     /// order.
     ///
-    /// See [`UnorderedMessages`] for details.
+    /// See [`UnorderedMessages`].
     pub fn unordered_messages_since(&self, since: Version) -> UnorderedMessages<T> {
         self.replica.unordered_messages_since(since)
     }
@@ -163,7 +163,7 @@ impl<T: Send + Sync + 'static, B: MaybeBookmark> Peer<T, B> {
     /// Iterate through a stream of every message in this [`Peer`], however it
     /// arrived, in *causal order*.
     ///
-    /// See [`CausalMessages`] for details.
+    /// See [`CausalMessages`].
     pub fn causal_messages(&self) -> CausalMessages<T> {
         self.replica.causal_messages()
     }
@@ -171,7 +171,7 @@ impl<T: Send + Sync + 'static, B: MaybeBookmark> Peer<T, B> {
     /// Iterate through a stream of every message not causally contained in
     /// `since`, then everything learned afterwards, in *causal order*.
     ///
-    /// See [`CausalMessages`] for details.
+    /// See [`CausalMessages`].
     pub fn causal_messages_since(&self, since: Version) -> CausalMessages<T> {
         self.replica.causal_messages_since(since)
     }
@@ -182,7 +182,7 @@ impl<T: Send + Sync + 'static, B: MaybeBookmark> Peer<T, B> {
     /// The result is a coalescing stream that yields `()` immediately on first
     /// poll, then again every time the set of messages changes.
     ///
-    /// See [`Changes`] for details.
+    /// See [`Changes`].
     pub fn changes(&self) -> Changes<T> {
         self.replica.changes()
     }
