@@ -9,7 +9,7 @@
 //!   application, join the intended network, or align configuration.
 //! - [`Bookmark`](Error::Bookmark): repair or replace the underlying bookmark
 //!   storage.
-//! - [`GossipTimeout`](Error::GossipTimeout): the caller-specified gossip
+//! - [`Timeout`](Error::Timeout): the caller-specified gossip
 //!   timeout expired. Reconnect to the peer, adjusting the deadline if needed.
 //! - [`Protocol`](Error::Protocol): [please report a bug in this
 //!   crate](https://github.com/oxidecomputer/rumors/issues/new) by providing
