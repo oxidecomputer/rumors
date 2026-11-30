@@ -511,16 +511,39 @@ fn an_inline_test_module_reads_in_place_without_its_indentation() {
     );
 }
 
-/// An inline module is rejected unless it is declared with `#[cfg(test)]`.
+/// An inline module needs no `#[cfg(test)]`: its items render in place as
+/// ordinary chunks, and one with no items renders its prose and no code.
 #[test]
-fn an_inline_module_without_cfg_test_is_rejected() {
-    let dir = tempfile::tempdir().unwrap();
-    write_files(
-        dir.path(),
-        &[("main.rs", "mod inner {\n    struct A;\n}\n\nfn main() {}\n")],
+fn an_inline_module_reads_in_place_and_an_empty_one_renders_prose_alone() {
+    let example = read(&[
+        (
+            "main.rs",
+            "mod a;\n\n/// Inner.\nmod inner {\n    struct B;\n}\n\nfn main() {}\n\n/// Closing the root.\nmod __ {}\n",
+        ),
+        ("a.rs", "struct A;\n\n/// Closing a.\nmod __ {}\n"),
+    ]);
+    let prose = |text: &str| Part::Prose(text.to_owned());
+    assert_eq!(
+        example.parts,
+        [
+            Part::Code(0),
+            prose("Closing a."),
+            prose("Inner."),
+            Part::Code(1),
+            Part::Code(2),
+            prose("Closing the root."),
+        ]
     );
-    let result = tutorial::example(dir.path());
-    assert!(matches!(result, Err(error) if error.contains("inline module")));
+    let tests: Vec<bool> = example.chunks.iter().map(|chunk| chunk.test).collect();
+    assert_eq!(tests, [false, false, false]);
+    assert_eq!(
+        tutorial::flatten(&example.chunks).unwrap(),
+        [
+            untested("struct A;"),
+            untested("struct B;"),
+            untested("fn main() {}"),
+        ]
+    );
 }
 
 /// A literal spanning several lines inside an inline module is rejected,

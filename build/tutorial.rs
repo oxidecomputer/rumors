@@ -22,6 +22,15 @@
 //! would interrupt one item's code. [`example`] rejects prose written as a
 //! `/** */` block or an explicit `#[doc]` attribute.
 //!
+//! A module stands in its own file, or inline in its parent's file as
+//! `mod name { ... }`. An inline module's items form chunks as a file's do,
+//! and their fragments show them without the indentation the module's braces
+//! add. Removing that indentation would change the value of a literal
+//! spanning several lines, so [`flatten`] rejects one inside an inline module.
+//! An inline module with no items renders its prose alone, so a doc comment
+//! on `mod __ {}` closes a module with a paragraph, where Rust would reject a
+//! doc comment documenting nothing.
+//!
 //! The prose and the module declarations divide each file into *chunks*: the
 //! stretches of its text between one module declaration or prose split and
 //! the next. The tutorial presents the program as one file, built up a chunk
@@ -55,13 +64,6 @@
 //! the imports flattening deletes, which would reach the reader's non-test
 //! build: an import of new names belongs inside the test that uses it. It
 //! rejects a test outside a test chunk too, which the line count would include.
-//!
-//! A test module stands in its own file, or inline in its parent's file as
-//! `#[cfg(test)] mod name { ... }`. An inline module's items form chunks as a
-//! file's do, and their fragments show them without the indentation the
-//! module's braces add. Removing that indentation would change the value of a
-//! literal spanning several lines, so [`flatten`] rejects one inside an inline
-//! module.
 //!
 //! Each fragment is a `no_run` doctest whose hidden lines hold every earlier
 //! chunk, so the doctests compile every prefix of the program: a chunk that
@@ -411,8 +413,8 @@ struct Declaration {
 /// The modules `items` declare, in declaration order.
 ///
 /// A declaration may carry doc comments and one `#[cfg(test)]`, and no other
-/// attribute. It declares a file module (`mod name;`), or, with
-/// `#[cfg(test)]`, an inline test module (`mod name { ... }`).
+/// attribute. It declares a file module (`mod name;`) or an inline module
+/// (`mod name { ... }`).
 fn declared_modules(items: &[Item], name: &str) -> Result<Vec<Declaration>, String> {
     let mut modules = Vec::new();
     for item in items {
@@ -427,13 +429,6 @@ fn declared_modules(items: &[Item], name: &str) -> Result<Vec<Declaration>, Stri
                     ));
                 }
                 test = true;
-            }
-            if module.content.is_some() && !test {
-                return Err(format!(
-                    "{name}: `mod {}` must declare a file module, or an inline module \
-                     declared with `#[cfg(test)]`",
-                    module.ident
-                ));
             }
             modules.push(Declaration {
                 name: module.ident.to_string(),
