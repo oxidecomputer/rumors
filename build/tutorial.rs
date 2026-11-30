@@ -1,15 +1,36 @@
-//! Flattens the kv example into one program, chunk by chunk, and renders each
-//! chunk as a code fragment of the tutorial.
+//! Reads the kv example as the tutorial's body, prose and code in teaching
+//! order, flattens its code into one program, and renders each chunk of that
+//! program as a code fragment between the prose.
 //!
-//! The example is an ordinary crate whose modules are its chunks: each file
-//! declares its modules in teaching order, and a file's own items are a chunk
-//! too, placed among the modules it declares wherever the items stand among
-//! those declarations. The tutorial presents
-//! the same program as one file, built up a chunk at a time, so flattening
-//! deletes what only the module structure needs: `mod` declarations, imports
-//! through `crate::`, `super::`, or `self::`, visibility, module docs, and
-//! imports of names an earlier chunk already imported. Each deletion removes
-//! exactly the tokens involved and keeps the rest of the text byte for byte.
+//! The example is an ordinary crate, read in source order: each file's items
+//! in the order they stand, descending into each module where its file
+//! declares it. Doc comments carry the tutorial's prose, written as `///` or
+//! `//!` line comments:
+//!
+//! - A module's prose is the doc comment on its declaration (`///` above
+//!   `mod key;`), followed by the `//!` comment at the top of its file. It
+//!   renders where the module is declared, before any of the module's code.
+//!   The crate root's `//!` comment documents the example alone and never
+//!   renders, since the tutorial's own opening introduces the program.
+//! - An item's prose is the `///` comment on a top-level item other than an
+//!   import. It renders before the item, and before any imports directly
+//!   above it, since those belong with the code that uses them.
+//!
+//! [`flatten`] rejects a doc comment anywhere else (on an import, a field, a
+//! variant, an associated item, or an item inside a body), since its prose
+//! would interrupt one item's code. [`example`] rejects prose written as a
+//! `/** */` block or an explicit `#[doc]` attribute.
+//!
+//! The prose and the module declarations divide each file into *chunks*: the
+//! stretches of its text between one module declaration or prose split and
+//! the next. The tutorial presents the program as one file, built up a chunk
+//! at a time, so flattening deletes what only the module structure needs:
+//! `mod` declarations, imports through `crate::`, `super::`, or `self::`,
+//! visibility, doc comments, and imports of names an earlier chunk already
+//! imported. Each deletion removes exactly the tokens involved and keeps the
+//! rest of the text byte for byte, comments included. A chunk that flattening
+//! leaves empty, such as one holding only imports within the crate, renders
+//! no fragment.
 //! Flattening also deletes the blank lines between consecutive imports, so a
 //! chunk's imports read as one block, in the order the source lists them,
 //! however its groups were separated for rustfmt, and it deletes every
@@ -18,8 +39,7 @@
 //!
 //! Flattening rejects what deletion alone cannot express: a crate-relative
 //! path outside an import, a name bound to two different things across the
-//! program, a glob import, or a file whose own items a module declaration
-//! splits in two.
+//! program, or a glob import.
 //!
 //! A module declared with `#[cfg(test)]`, and every module below it, holds
 //! *test chunks*: chunks of test functions, which carry an attribute named
@@ -47,11 +67,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::ops::Range;
 use std::path::Path;
+use std::ptr;
 
 use proc_macro2::{LineColumn, Span, TokenStream, TokenTree};
 use quote::ToTokens;
 use syn::visit::{self, Visit};
-use syn::{AttrStyle, Attribute, Expr, ImplItem, Item, ItemFn, Lit, Meta, UseTree, Visibility};
+use syn::{
+    AttrStyle, Attribute, Expr, ExprLit, ImplItem, Item, ItemFn, Lit, Meta, UseTree, Visibility,
+};
 
 /// The name of the chunk that holds the crate root's own items.
 pub const ROOT: &str = "main";
@@ -67,108 +90,224 @@ pub fn manifest_fragment(template: &str) -> String {
     format!("\n```toml\n{}\n```\n", template.trim_end_matches('\n'))
 }
 
-/// One chunk of the example, named by its file's path below the example's
-/// directory without the `.rs` extension (`node/seed`, or `node` for
-/// `node.rs`), or [`ROOT`] for `main.rs`.
+/// The example read in teaching order: its chunks of code, and the tutorial's
+/// body, which interleaves prose with those chunks.
+pub struct Example {
+    /// Every chunk of the example, in teaching order.
+    pub chunks: Vec<Chunk>,
+    /// The tutorial's body, in the order it renders.
+    pub parts: Vec<Part>,
+}
+
+/// One part of the tutorial's body.
+#[derive(Debug, PartialEq)]
+pub enum Part {
+    /// Markdown prose, from a doc comment.
+    Prose(String),
+    /// The code of the chunk at this index of [`Example::chunks`].
+    Code(usize),
+}
+
+/// One chunk of the example: a stretch of one file's text between module
+/// declarations and prose splits.
 pub struct Chunk {
-    /// The chunk's name, which is also its fragment's path.
-    pub name: String,
-    /// The chunk's complete source text.
+    /// The name of the chunk's file: its path below the example's directory
+    /// without the `.rs` extension (`node/seed`, or `node` for `node.rs`), or
+    /// [`ROOT`] for `main.rs`.
+    pub file: String,
+    /// The file's complete source text.
     pub source: String,
+    /// The byte range of `source` the chunk covers, which holds whole items
+    /// and never part of one.
+    pub range: Range<usize>,
     /// Whether the chunk is a test chunk: one inside a module declared with
     /// `#[cfg(test)]`, directly or through an ancestor.
     pub test: bool,
 }
 
-/// Read the example at `dir` and return its chunks in teaching order.
-///
-/// Each file's modules follow the order the file declares them in. A file's
-/// own items form a chunk named after the file, placed among its modules where
-/// the items stand among their declarations: before them, as a type's
-/// definition precedes the modules that say what it can do; between them, as
-/// a type's definition follows the modules defining the types it holds; or
-/// after them, as `main.rs`'s items do. A file with no items of its own
-/// contributes no chunk. Every chunk inside a module declared with
-/// `#[cfg(test)]` is a test chunk.
-pub fn chunks(dir: &Path) -> Result<Vec<Chunk>, String> {
-    let mut chunks = Vec::new();
-    walk(dir, None, false, &mut chunks)?;
-    Ok(chunks)
-}
-
-/// Add the chunks of the module at `module` (a path below the crate root, or
-/// `None` for the root itself) to `chunks`, in teaching order, as test chunks
-/// if `test`.
-fn walk(
-    dir: &Path,
-    module: Option<&str>,
-    test: bool,
-    chunks: &mut Vec<Chunk>,
-) -> Result<(), String> {
-    let (name, path) = match module {
-        None => (ROOT.to_owned(), dir.join("main.rs")),
-        Some(module) => (module.to_owned(), dir.join(format!("{module}.rs"))),
+/// Read the example at `dir` in teaching order.
+pub fn example(dir: &Path) -> Result<Example, String> {
+    let mut example = Example {
+        chunks: Vec::new(),
+        parts: Vec::new(),
     };
-    let source = fs::read_to_string(&path)
-        .map_err(|error| format!("reading {}: {error}", path.display()))?;
-    let file = parse(&source, &name)?;
-    let children = declared_modules(&file, &name)?;
-    let names: Vec<String> = children.iter().map(|child| child.name.clone()).collect();
-    let position = position(&file, &names, &name)?;
-    let mut own = position.is_some().then_some(Chunk { name, source, test });
-    for (index, child) in children.iter().enumerate() {
-        if position == Some(index) {
-            chunks.extend(own.take());
-        }
-        let path = match module {
-            None => child.name.clone(),
-            Some(module) => format!("{module}/{}", child.name),
+    example.read(dir, None, false)?;
+    Ok(example)
+}
+
+impl Example {
+    /// Add the parts of the module at `module` (a path below the crate root,
+    /// or `None` for the root itself), as test chunks if `test`.
+    ///
+    /// The module's `//!` prose comes first, unless it is the root. Then each
+    /// item adds its prose and its code in source order, and each module
+    /// declaration adds its prose and then the declared module's parts.
+    fn read(&mut self, dir: &Path, module: Option<&str>, test: bool) -> Result<(), String> {
+        let (file, path) = match module {
+            None => (ROOT.to_owned(), dir.join("main.rs")),
+            Some(module) => (module.to_owned(), dir.join(format!("{module}.rs"))),
         };
-        walk(dir, Some(&path), test || child.test, chunks)?;
-    }
-    chunks.extend(own);
-    Ok(())
-}
-
-/// Where `file`'s own items stand among the modules it declares, as the
-/// number of declarations that precede them, or `None` if it has no items of
-/// its own.
-///
-/// A file's own items are every item except its module declarations and the
-/// imports that flattening deletes, which name `children` or start at
-/// `crate`, `super`, or `self`. They form one chunk, so no module declaration
-/// may stand between two of them.
-fn position(file: &syn::File, children: &[String], name: &str) -> Result<Option<usize>, String> {
-    let mut declared = 0;
-    let mut position = None;
-    for item in &file.items {
-        match item {
-            Item::Mod(_) => declared += 1,
-            Item::Use(import) if is_relative(&import.tree, children) => {}
-            _ => match position {
-                None => position = Some(declared),
-                Some(at) if at == declared => {}
-                Some(_) => {
-                    return Err(format!(
-                        "{name}: keep the file's own items together, with no module \
-                         declaration among them"
-                    ));
-                }
-            },
+        let source = fs::read_to_string(&path)
+            .map_err(|error| format!("reading {}: {error}", path.display()))?;
+        let parsed = parse(&source, &file)?;
+        let lines = Lines::new(&source);
+        let module_prose = prose(&parsed.attrs, &lines, &file)?;
+        if module.is_some() {
+            self.prose(module_prose);
         }
+
+        let mut declarations = declared_modules(&parsed, &file)?.into_iter();
+        let mut start = parsed
+            .attrs
+            .iter()
+            .filter(|attribute| matches!(attribute.style, AttrStyle::Inner(_)))
+            .map(|attribute| {
+                lines
+                    .whole_lines(attribute.to_token_stream(), String::new())
+                    .range
+                    .end
+            })
+            .max()
+            .unwrap_or(0);
+        for (index, item) in parsed.items.iter().enumerate() {
+            match item {
+                Item::Mod(declaration) => {
+                    let Declaration {
+                        name,
+                        test: cfg_test,
+                    } = declarations
+                        .next()
+                        .expect("`declared_modules` returns one declaration per module item");
+                    let declared = lines
+                        .whole_lines(declaration.to_token_stream(), String::new())
+                        .range;
+                    self.chunk(&file, &source, start..declared.start, test);
+                    self.prose(prose(&declaration.attrs, &lines, &file)?);
+                    let child = match module {
+                        None => name,
+                        Some(module) => format!("{module}/{name}"),
+                    };
+                    self.read(dir, Some(&child), test || cfg_test)?;
+                    start = declared.end;
+                }
+                Item::Use(_) => {}
+                item => {
+                    let Some(text) = prose(item_attributes(item), &lines, &file)? else {
+                        continue;
+                    };
+                    let imports_above = parsed.items[..index]
+                        .iter()
+                        .rev()
+                        .take_while(|above| matches!(above, Item::Use(_)))
+                        .count();
+                    let first = &parsed.items[index - imports_above];
+                    let split = lines.boundary(lines.range(first.to_token_stream()).start);
+                    self.chunk(&file, &source, start..split, test);
+                    self.parts.push(Part::Prose(text));
+                    start = split;
+                }
+            }
+        }
+        self.chunk(&file, &source, start..source.len(), test);
+        Ok(())
     }
-    Ok(position)
+
+    /// Add `prose`, if there is any.
+    fn prose(&mut self, prose: Option<String>) {
+        self.parts.extend(prose.map(Part::Prose));
+    }
+
+    /// Add the chunk of `file` covering `range`, unless that range holds
+    /// nothing but whitespace.
+    fn chunk(&mut self, file: &str, source: &str, range: Range<usize>, test: bool) {
+        if source[range.clone()].trim().is_empty() {
+            return;
+        }
+        self.parts.push(Part::Code(self.chunks.len()));
+        self.chunks.push(Chunk {
+            file: file.to_owned(),
+            source: source.to_owned(),
+            range,
+            test,
+        });
+    }
 }
 
-/// Whether every name `tree` imports is reached through `crate`, `super`,
-/// `self`, or one of `modules`.
-fn is_relative(tree: &UseTree, modules: &[String]) -> bool {
-    match tree {
-        UseTree::Path(path) => is_relative_start(&path.ident.to_string(), modules),
-        UseTree::Name(name) => is_relative_start(&name.ident.to_string(), modules),
-        UseTree::Rename(rename) => is_relative_start(&rename.ident.to_string(), modules),
-        UseTree::Glob(_) => false,
-        UseTree::Group(group) => group.items.iter().all(|tree| is_relative(tree, modules)),
+/// The prose of the doc comments among `attributes`, or `None` if they hold
+/// none but blank lines.
+///
+/// Each `///` or `//!` line contributes one line of prose. As rustdoc does,
+/// the prose drops the indentation, in spaces and tabs, that every non-blank
+/// line shares, which is usually the one space after the comment marker.
+fn prose(attributes: &[Attribute], lines: &Lines, file: &str) -> Result<Option<String>, String> {
+    let mut text = Vec::new();
+    for attribute in attributes.iter().filter(|attribute| is_doc(attribute)) {
+        let at = lines.range(attribute.to_token_stream()).start;
+        let written = &lines.source[at..];
+        let line = match &attribute.meta {
+            Meta::NameValue(pair) if written.starts_with("///") || written.starts_with("//!") => {
+                match &pair.value {
+                    Expr::Lit(ExprLit {
+                        lit: Lit::Str(line),
+                        ..
+                    }) => line.value(),
+                    _ => unreachable!("a doc comment's value is a string literal"),
+                }
+            }
+            _ => {
+                return Err(format!(
+                    "{file}: write documentation as `///` or `//!` line comments, which \
+                     the tutorial renders as prose"
+                ));
+            }
+        };
+        text.push(line);
+    }
+    let indentation = |line: &str| {
+        line.chars()
+            .take_while(|character| matches!(character, ' ' | '\t'))
+            .count()
+    };
+    let Some(shared) = text
+        .iter()
+        .filter(|line| !line.trim().is_empty())
+        .map(|line| indentation(line))
+        .min()
+    else {
+        return Ok(None);
+    };
+    let unindented: Vec<String> = text
+        .iter()
+        .map(|line| line.chars().skip(shared).collect())
+        .collect();
+    Ok(Some(unindented.join("\n")))
+}
+
+/// Whether `attribute` is documentation: a doc comment, or the `#[doc = ...]`
+/// attribute it stands for.
+fn is_doc(attribute: &Attribute) -> bool {
+    matches!(&attribute.meta, Meta::NameValue(pair) if pair.path.is_ident("doc"))
+}
+
+/// The outer attributes of a top-level item, doc comments included.
+fn item_attributes(item: &Item) -> &[Attribute] {
+    match item {
+        Item::Const(item) => &item.attrs,
+        Item::Enum(item) => &item.attrs,
+        Item::ExternCrate(item) => &item.attrs,
+        Item::Fn(item) => &item.attrs,
+        Item::ForeignMod(item) => &item.attrs,
+        Item::Impl(item) => &item.attrs,
+        Item::Macro(item) => &item.attrs,
+        Item::Mod(item) => &item.attrs,
+        Item::Static(item) => &item.attrs,
+        Item::Struct(item) => &item.attrs,
+        Item::Trait(item) => &item.attrs,
+        Item::TraitAlias(item) => &item.attrs,
+        Item::Type(item) => &item.attrs,
+        Item::Union(item) => &item.attrs,
+        Item::Use(item) => &item.attrs,
+        _ => &[],
     }
 }
 
@@ -189,21 +328,23 @@ struct Declaration {
 
 /// The modules `file` declares with `mod name;`, in declaration order.
 ///
-/// A declaration may carry `#[cfg(test)]` and no other attribute.
+/// A declaration may carry doc comments and one `#[cfg(test)]`, and no other
+/// attribute.
 fn declared_modules(file: &syn::File, name: &str) -> Result<Vec<Declaration>, String> {
     let mut modules = Vec::new();
     for item in &file.items {
         if let Item::Mod(module) = item {
-            let test = match module.attrs.as_slice() {
-                [] => false,
-                [attribute] if is_cfg_test(attribute) => true,
-                _ => {
+            let mut test = false;
+            for attribute in module.attrs.iter().filter(|attribute| !is_doc(attribute)) {
+                if test || !is_cfg_test(attribute) {
                     return Err(format!(
-                        "{name}: `mod {}` may carry `#[cfg(test)]` and no other attribute",
+                        "{name}: `mod {}` may carry doc comments and one `#[cfg(test)]`, \
+                         and no other attribute",
                         module.ident
                     ));
                 }
-            };
+                test = true;
+            }
             if module.content.is_some() {
                 return Err(format!(
                     "{name}: `mod {}` must be a plain declaration of a file module",
@@ -225,7 +366,7 @@ fn parse(source: &str, name: &str) -> Result<syn::File, String> {
 }
 
 /// One chunk as it appears in the one-file program.
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Flattened {
     /// The chunk's text, which its fragment shows.
     pub text: String,
@@ -239,9 +380,9 @@ pub struct Flattened {
 pub fn flatten(chunks: &[Chunk]) -> Result<Vec<Flattened>, String> {
     let mut program = Program::default();
     for chunk in chunks {
-        let file = parse(&chunk.source, &chunk.name)?;
+        let file = parse(&chunk.source, &chunk.file)?;
         program.modules.extend(
-            declared_modules(&file, &chunk.name)?
+            declared_modules(&file, &chunk.file)?
                 .into_iter()
                 .map(|module| module.name),
         );
@@ -264,9 +405,19 @@ struct Program {
 
 impl Program {
     /// Flatten one chunk, binding its new names.
+    ///
+    /// Every edit falls inside the chunk's range: an edit of an item stays
+    /// within the item's lines, and a chunk holds whole items, and the whole
+    /// lines of any inner attribute it covers.
     fn flatten(&mut self, chunk: &Chunk) -> Result<Flattened, String> {
-        let file = parse(&chunk.source, &chunk.name)?;
+        let file = parse(&chunk.source, &chunk.file)?;
         let lines = Lines::new(&chunk.source);
+        let inside = |tokens: TokenStream| chunk.range.contains(&lines.range(tokens).start);
+        let items: Vec<&Item> = file
+            .items
+            .iter()
+            .filter(|item| inside(item.to_token_stream()))
+            .collect();
         let mut edits = Vec::new();
         let mut test_attributes = Vec::new();
 
@@ -274,19 +425,21 @@ impl Program {
             if is_cfg_test(attribute) {
                 return Err(cfg_test_outside_a_declaration(chunk));
             }
-            if let AttrStyle::Inner(_) = attribute.style {
+            if let AttrStyle::Inner(_) = attribute.style
+                && inside(attribute.to_token_stream())
+            {
                 edits.push(lines.whole_lines(attribute.to_token_stream(), String::new()));
             }
         }
-        for attribute in rustfmt_skips(&file) {
+        for attribute in rustfmt_skips(&items) {
             edits.push(lines.attribute(attribute));
         }
-        for pair in file.items.windows(2) {
+        for pair in items.windows(2) {
             if let [Item::Use(above), Item::Use(below)] = pair {
                 edits.extend(lines.blank_lines_between(above, below));
             }
         }
-        for item in &file.items {
+        for item in items {
             match item {
                 Item::Mod(module) => {
                     edits.push(lines.whole_lines(module.to_token_stream(), String::new()));
@@ -295,13 +448,20 @@ impl Program {
                     if import.attrs.iter().any(is_cfg_test) {
                         return Err(cfg_test_outside_a_declaration(chunk));
                     }
+                    if import.attrs.iter().any(is_doc) {
+                        return Err(format!(
+                            "{}: an import carries no doc comment; the prose of the item \
+                             after it renders before both",
+                            chunk.file
+                        ));
+                    }
                     let replacement = self.import(chunk, &import.tree)?;
                     if chunk.test && replacement.as_deref() != Some("") {
                         return Err(format!(
                             "{}: this test chunk imports names no earlier chunk imports, \
                              which would reach the reader's non-test build; import them \
                              inside the test that uses them",
-                            chunk.name
+                            chunk.file
                         ));
                     }
                     match replacement {
@@ -318,6 +478,13 @@ impl Program {
                     self.define(chunk, item)?;
                     self.reject_crate_paths(chunk, item)?;
                     reject_cfg_test(chunk, item)?;
+                    reject_nested_docs(chunk, item)?;
+                    edits.extend(
+                        item_attributes(item)
+                            .iter()
+                            .filter(|attribute| is_doc(attribute))
+                            .map(|attribute| lines.attribute(attribute)),
+                    );
                     edits.extend(visibilities(item).map(|vis| lines.visibility(vis)));
                     let attribute = match item {
                         Item::Fn(function) => test_attribute(function),
@@ -336,14 +503,14 @@ impl Program {
                                 "{}: a test chunk holds only tests and the imports \
                                  flattening deletes; anything else would reach the \
                                  reader's non-test build",
-                                chunk.name
+                                chunk.file
                             ));
                         }
                         (Some(_), false) => {
                             return Err(format!(
                                 "{}: a test belongs in a module declared with \
                                  `#[cfg(test)]`",
-                                chunk.name
+                                chunk.file
                             ));
                         }
                     }
@@ -351,10 +518,14 @@ impl Program {
             }
         }
 
-        let text = tidy(&apply(&chunk.source, &edits));
-        let test_copy = chunk
-            .test
-            .then(|| tidy(&apply(&chunk.source, edits.iter().chain(&test_attributes))));
+        let text = tidy(&apply(&chunk.source, &chunk.range, &edits));
+        let test_copy = chunk.test.then(|| {
+            tidy(&apply(
+                &chunk.source,
+                &chunk.range,
+                edits.iter().chain(&test_attributes),
+            ))
+        });
         Ok(Flattened { text, test_copy })
     }
 
@@ -366,7 +537,7 @@ impl Program {
     /// are or the import stays inside the crate.
     fn import(&mut self, chunk: &Chunk, tree: &UseTree) -> Result<Option<String>, String> {
         let mut leaves = Vec::new();
-        collect_leaves(tree, &mut Vec::new(), &mut leaves, &chunk.name)?;
+        collect_leaves(tree, &mut Vec::new(), &mut leaves, &chunk.file)?;
         let mut kept = Vec::new();
         for leaf in &leaves {
             if is_relative_start(&leaf.path[0], &self.modules.iter().collect::<Vec<_>>()) {
@@ -376,7 +547,7 @@ impl Program {
             if let Some(chunk_defining) = self.items.get(&leaf.binding) {
                 return Err(format!(
                     "{}: importing `{path}` as `{}` collides with the item `{}` in {chunk_defining}",
-                    chunk.name, leaf.binding, leaf.binding
+                    chunk.file, leaf.binding, leaf.binding
                 ));
             }
             match self.imports.get(&leaf.binding) {
@@ -385,12 +556,12 @@ impl Program {
                     return Err(format!(
                         "{}: `{}` imports `{path}`, but {importer} already imports `{earlier}` \
                          under that name; qualify one of them in the source",
-                        chunk.name, leaf.binding
+                        chunk.file, leaf.binding
                     ));
                 }
                 None => {
                     self.imports
-                        .insert(leaf.binding.clone(), (path, chunk.name.clone()));
+                        .insert(leaf.binding.clone(), (path, chunk.file.clone()));
                     kept.push(leaf);
                 }
             }
@@ -409,13 +580,13 @@ impl Program {
         if let Some((path, importer)) = self.imports.get(&name) {
             return Err(format!(
                 "{}: the item `{name}` collides with `{path}`, which {importer} imports",
-                chunk.name
+                chunk.file
             ));
         }
-        if let Some(other) = self.items.insert(name.clone(), chunk.name.clone()) {
+        if let Some(other) = self.items.insert(name.clone(), chunk.file.clone()) {
             return Err(format!(
                 "{}: the item `{name}` collides with the item of that name in {other}",
-                chunk.name
+                chunk.file
             ));
         }
         Ok(())
@@ -548,12 +719,9 @@ fn defined_name(item: &Item) -> Option<String> {
     Some(ident.to_string())
 }
 
-/// Every `#[rustfmt::skip]` among `file`'s items, at any depth: on an item, a
-/// field, or a method, or inside a body.
-///
-/// The file's own inner attributes are left out, since flattening deletes
-/// them all already.
-fn rustfmt_skips(file: &syn::File) -> Vec<&Attribute> {
+/// Every `#[rustfmt::skip]` among `items`, at any depth: on an item, a field,
+/// or a method, or inside a body.
+fn rustfmt_skips<'ast>(items: &[&'ast Item]) -> Vec<&'ast Attribute> {
     struct Finder<'ast> {
         found: Vec<&'ast Attribute>,
     }
@@ -572,7 +740,7 @@ fn rustfmt_skips(file: &syn::File) -> Vec<&Attribute> {
         }
     }
     let mut finder = Finder { found: Vec::new() };
-    for item in &file.items {
+    for item in items {
         finder.visit_item(item);
     }
     finder.found
@@ -602,7 +770,7 @@ fn cfg_test_outside_a_declaration(chunk: &Chunk) -> String {
         "{}: `#[cfg(test)]` may mark only a module declaration; flattening would \
          have to delete it anywhere else, putting test code into the reader's \
          non-test build",
-        chunk.name
+        chunk.file
     )
 }
 
@@ -620,6 +788,33 @@ fn reject_cfg_test(chunk: &Chunk, item: &Item) -> Result<(), String> {
     finder.visit_item(item);
     if finder.found {
         return Err(cfg_test_outside_a_declaration(chunk));
+    }
+    Ok(())
+}
+
+/// Reject a doc comment at any depth of `item` but on the item itself: its
+/// prose would have to interrupt the item's code.
+fn reject_nested_docs(chunk: &Chunk, item: &Item) -> Result<(), String> {
+    struct Finder<'ast> {
+        own: &'ast [Attribute],
+        found: bool,
+    }
+    impl<'ast> Visit<'ast> for Finder<'ast> {
+        fn visit_attribute(&mut self, attribute: &'ast Attribute) {
+            self.found |= is_doc(attribute) && !self.own.iter().any(|own| ptr::eq(own, attribute));
+        }
+    }
+    let mut finder = Finder {
+        own: item_attributes(item),
+        found: false,
+    };
+    finder.visit_item(item);
+    if finder.found {
+        return Err(format!(
+            "{}: a doc comment stands only on a top-level item, and its prose renders \
+             before the whole item; move it to the enclosing item",
+            chunk.file
+        ));
     }
     Ok(())
 }
@@ -695,7 +890,7 @@ impl Program {
             Some(path) => Err(format!(
                 "{}: `{}` is a path inside the crate outside an import; import the \
                  item instead",
-                chunk.name,
+                chunk.file,
                 normalize_tree(&path)
             )),
             None => Ok(()),
@@ -760,6 +955,22 @@ impl<'a> Lines<'a> {
         let first = tokens.next().expect("a syntax node has tokens").span();
         let last = tokens.last().map_or(first, |token| token.span());
         self.offset(first.start())..self.offset(last.end())
+    }
+
+    /// Where a chunk boundary in front of the token at `offset` falls.
+    ///
+    /// It falls at the start of the token's line when only whitespace
+    /// precedes the token there, so the boundary carries the line's
+    /// indentation along with it, and at the token itself otherwise.
+    fn boundary(&self, offset: usize) -> usize {
+        let line_start = self.source[..offset]
+            .rfind('\n')
+            .map_or(0, |index| index + 1);
+        if self.source[line_start..offset].trim().is_empty() {
+            line_start
+        } else {
+            offset
+        }
     }
 
     /// An edit replacing `tokens` with `replacement`, widened over whole lines
@@ -855,18 +1066,23 @@ struct Edit {
     replacement: String,
 }
 
-/// Apply `edits`, which must not overlap, to `source`.
-fn apply<'e>(source: &str, edits: impl IntoIterator<Item = &'e Edit>) -> String {
+/// Apply `edits`, which must not overlap and must fall inside `range`, to
+/// the `range` of `source`.
+fn apply<'e>(
+    source: &str,
+    range: &Range<usize>,
+    edits: impl IntoIterator<Item = &'e Edit>,
+) -> String {
     let mut edits: Vec<&Edit> = edits.into_iter().collect();
     edits.sort_by_key(|edit| edit.range.start);
-    let mut out = String::with_capacity(source.len());
-    let mut at = 0;
+    let mut out = String::with_capacity(range.len());
+    let mut at = range.start;
     for edit in edits {
         out.push_str(&source[at..edit.range.start]);
         out.push_str(&edit.replacement);
         at = edit.range.end;
     }
-    out.push_str(&source[at..]);
+    out.push_str(&source[at..range.end]);
     out
 }
 
@@ -935,55 +1151,38 @@ fn hidden(line: &str) -> String {
     }
 }
 
-/// The chunk names the tutorial's `#![doc = tutorial!("…")]` attributes
-/// reference, in order.
-pub fn references(tutorial: &str) -> Result<Vec<String>, String> {
-    let file = parse(tutorial, "src/tutorial.rs")?;
-    let mut names = Vec::new();
-    for attribute in &file.attrs {
-        if let Meta::NameValue(pair) = &attribute.meta
-            && pair.path.is_ident("doc")
-            && let Expr::Macro(call) = &pair.value
-            && call.mac.path.is_ident("tutorial")
-        {
-            let name: Lit = call
-                .mac
-                .parse_body()
-                .map_err(|error| format!("src/tutorial.rs: `tutorial!` takes a string: {error}"))?;
-            match name {
-                Lit::Str(name) => names.push(name.value()),
-                _ => return Err("src/tutorial.rs: `tutorial!` takes a string".to_owned()),
+/// Render the tutorial's body: each prose part as written, and each chunk's
+/// fragment, given `flattened`, the flattening of every chunk the parts refer
+/// to.
+///
+/// A chunk that flattening leaves empty renders nothing, and its fragment is
+/// left out of every later fragment's hidden lines, so the last chunk with
+/// text is the one whose fragment shows the program complete.
+pub fn render(parts: &[Part], flattened: &[Flattened]) -> Result<String, String> {
+    let shown: Vec<Flattened> = flattened
+        .iter()
+        .filter(|chunk| !chunk.text.is_empty())
+        .cloned()
+        .collect();
+    let mut out = String::new();
+    let mut next = 0;
+    for part in parts {
+        match part {
+            Part::Prose(text) => {
+                out.push('\n');
+                out.push_str(text);
+                out.push('\n');
+            }
+            Part::Code(index) => {
+                let chunk = flattened
+                    .get(*index)
+                    .ok_or_else(|| format!("no flattened chunk at position {index}"))?;
+                if !chunk.text.is_empty() {
+                    out.push_str(&fragment(&shown, next)?);
+                    next += 1;
+                }
             }
         }
     }
-    Ok(names)
-}
-
-/// Check that the tutorial references every chunk exactly once, in teaching
-/// order, explaining the first difference otherwise.
-pub fn check_order(chunks: &[String], references: &[String]) -> Result<(), String> {
-    if chunks == references {
-        return Ok(());
-    }
-    let position = chunks
-        .iter()
-        .zip(references)
-        .position(|(chunk, reference)| chunk != reference)
-        .unwrap_or(chunks.len().min(references.len()));
-    let found = references
-        .get(position)
-        .map_or("nothing more".to_owned(), |name| {
-            format!("tutorial!(\"{name}\")")
-        });
-    let expected = chunks
-        .get(position)
-        .map_or("nothing more".to_owned(), |name| {
-            format!("tutorial!(\"{name}\")")
-        });
-    Err(format!(
-        "src/tutorial.rs must reference each kv chunk once, in teaching order. At \
-         position {position} it has {found} where the example needs {expected}.\n\
-         The example's chunks, in order: {}",
-        chunks.join(", ")
-    ))
+    Ok(out)
 }

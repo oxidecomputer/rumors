@@ -1,3 +1,5 @@
+//! Okay, we're *almost* at `main()`, just one more helper function:
+
 use std::net::SocketAddr;
 
 use anyhow::{Context, Result};

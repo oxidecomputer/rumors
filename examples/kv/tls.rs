@@ -37,6 +37,7 @@ impl Tls {
     }
 }
 
+/// ## Connecting, and accepting connections
 mod connect;
 mod accept;
 

@@ -28,10 +28,23 @@ impl Node {
     }
 }
 
+/// ## Reading the inner replica
 mod read;
+
+/// ## A bookmark: recovering "identity space" after a restart
 mod claim_bookmark;
+
+/// ## Creating a gossip network
 mod seed;
+
+/// ## Joining a gossip network
 mod join;
+
+/// ## Submitting updates
 mod wait_for_replica;
 mod update;
+
+/// ## Gossiping with other nodes
+///
+/// ### Gossip, built to converge on one "winning" network
 mod gossip_over;

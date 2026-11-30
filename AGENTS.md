@@ -72,11 +72,12 @@ justfile's `nightly_toolchain` give the reason and the bump procedure.
 
 ## The kv example
 
-`examples/kv` is the source of the tutorial in `src/tutorial.rs`, which the
-build script renders chunk by chunk (`build/tutorial.rs` explains how). The
-tutorial's prose documents it, so the example carries no comments of any kind,
-doc comments included, and its tests stand inline beside the code they check, as
-the tutorial's checkpoints. The rules on test files, test doc comments, and item
+`examples/kv` is the source of the tutorial in `src/tutorial.rs` after its
+opening: the build script renders the example's doc comments as the tutorial's
+prose and its code as the tutorial's fragments, in source order
+(`build/tutorial.rs` explains how). Its doc comments hold that prose and
+nothing else, and its tests stand inline beside the code they check, as the
+tutorial's checkpoints. The rules on test files, test doc comments, and item
 doc comments in the sections around this one do not apply to it.
 
 ## Writing documentation

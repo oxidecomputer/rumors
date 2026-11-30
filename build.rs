@@ -1,14 +1,20 @@
-//! Renders the kv example as the tutorial's code fragments, when the
-//! `tutorial` feature is on; `build/tutorial.rs` explains how.
+//! Renders the kv example as the tutorial's body, its prose and code
+//! fragments, when the `tutorial` feature is on; `build/tutorial.rs` explains
+//! how.
 
 #[cfg(feature = "tutorial")]
 #[path = "build/tutorial.rs"]
 mod tutorial;
 
 /// The name of the fragment showing the example's manifest, which the
-/// tutorial references before any chunk of code.
+/// tutorial includes before its body.
 #[cfg(feature = "tutorial")]
 const MANIFEST: &str = "Cargo.toml";
+
+/// The name of the tutorial's body: the example's prose and code, in teaching
+/// order.
+#[cfg(feature = "tutorial")]
+const BODY: &str = "body";
 
 /// The file holding the example's manifest. Cargo leaves a subdirectory
 /// holding a `Cargo.toml` out of a package, which would drop the example from
@@ -20,8 +26,8 @@ const MANIFEST_TEMPLATE: &str = "Cargo.toml.template";
 /// tests.
 ///
 /// It holds bare digits with no trailing newline, so the tutorial can include
-/// it mid-sentence. Its extension keeps it apart from the chunks' `.md`
-/// fragments.
+/// it mid-sentence. Its extension keeps it apart from the `.md` files that
+/// `tutorial!` includes.
 #[cfg(feature = "tutorial")]
 const LINE_COUNT: &str = "lines.txt";
 
@@ -34,57 +40,44 @@ fn main() {
     }
 }
 
-/// Write the manifest's fragment and each chunk's below `$OUT_DIR/tutorial/kv`,
-/// laid out as the example is, along with the one-file program's line count.
-///
-/// Then check that `src/tutorial.rs` references the manifest and then every
-/// chunk, in teaching order.
+/// Write the manifest's fragment, the tutorial's body, and the one-file
+/// program's line count to `$OUT_DIR/tutorial/kv`.
 #[cfg(feature = "tutorial")]
 fn generate() -> Result<(), String> {
     use std::env;
     use std::fs;
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
 
     let var = |name: &str| env::var(name).map_err(|error| format!("${name}: {error}"));
     let crate_dir = PathBuf::from(var("CARGO_MANIFEST_DIR")?);
-    let example = crate_dir.join("examples/kv");
-    let tutorial_source = crate_dir.join("src/tutorial.rs");
-    for watched in [
-        crate_dir.join("build"),
-        example.clone(),
-        tutorial_source.clone(),
-    ] {
+    let example_dir = crate_dir.join("examples/kv");
+    for watched in [crate_dir.join("build"), example_dir.clone()] {
         println!("cargo::rerun-if-changed={}", watched.display());
     }
 
-    let chunks = tutorial::chunks(&example)?;
-    let flattened = tutorial::flatten(&chunks)?;
+    let example = tutorial::example(&example_dir)?;
+    let flattened = tutorial::flatten(&example.chunks)?;
     let out = PathBuf::from(var("OUT_DIR")?).join("tutorial/kv");
-    for (index, chunk) in chunks.iter().enumerate() {
-        let path = out.join(format!("{}.md", chunk.name));
-        let parent = path.parent().expect("a fragment's path has a directory");
-        fs::create_dir_all(parent)
-            .map_err(|error| format!("creating {}: {error}", parent.display()))?;
-        fs::write(&path, tutorial::fragment(&flattened, index)?)
-            .map_err(|error| format!("writing {}: {error}", path.display()))?;
-    }
-    let lines = out.join(LINE_COUNT);
-    fs::write(&lines, line_count(&chunks, &flattened).to_string())
-        .map_err(|error| format!("writing {}: {error}", lines.display()))?;
+    fs::create_dir_all(&out).map_err(|error| format!("creating {}: {error}", out.display()))?;
+    let write = |path: &Path, contents: String| {
+        fs::write(path, contents).map_err(|error| format!("writing {}: {error}", path.display()))
+    };
+    write(
+        &out.join(format!("{BODY}.md")),
+        tutorial::render(&example.parts, &flattened)?,
+    )?;
+    write(
+        &out.join(LINE_COUNT),
+        line_count(&example.chunks, &flattened).to_string(),
+    )?;
 
-    let template_path = example.join(MANIFEST_TEMPLATE);
+    let template_path = example_dir.join(MANIFEST_TEMPLATE);
     let template = fs::read_to_string(&template_path)
         .map_err(|error| format!("reading {}: {error}", template_path.display()))?;
-    let manifest = out.join(format!("{}.md", MANIFEST));
-    fs::write(&manifest, tutorial::manifest_fragment(&template))
-        .map_err(|error| format!("writing {}: {error}", manifest.display()))?;
-
-    let tutorial = fs::read_to_string(&tutorial_source)
-        .map_err(|error| format!("reading {}: {error}", tutorial_source.display()))?;
-    let names: Vec<String> = std::iter::once(MANIFEST.to_owned())
-        .chain(chunks.into_iter().map(|chunk| chunk.name))
-        .collect();
-    tutorial::check_order(&names, &tutorial::references(&tutorial)?)
+    write(
+        &out.join(format!("{MANIFEST}.md")),
+        tutorial::manifest_fragment(&template),
+    )
 }
 
 /// The number of non-blank lines in the one-file program outside its test

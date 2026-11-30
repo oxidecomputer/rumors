@@ -1,5 +1,6 @@
-//! The tutorial build script's flattening of the kv example into one program,
-//! and its rendering of that program as doctest fragments.
+//! The tutorial build script's reading of the kv example as prose and chunks
+//! of code, its flattening of those chunks into one program, and its rendering
+//! of that program as doctest fragments between the prose.
 //!
 //! The build script compiles the same module, `build/tutorial.rs`; the
 //! generated fragments' own doctests check that every prefix of the real
@@ -9,21 +10,52 @@
 mod tutorial;
 
 use std::fs;
+use std::path::Path;
 
 use proptest::prelude::*;
 
-use tutorial::{ALLOW_DEAD_CODE, Chunk, Flattened, ROOT};
+use tutorial::{ALLOW_DEAD_CODE, Chunk, Example, Flattened, Part, ROOT};
 
-/// A chunk named `name` with the source `source`, a test chunk if `test`.
-fn chunk(name: &str, source: &str, test: bool) -> Chunk {
+/// A chunk covering all of the file `file`, whose source is `source`, a test
+/// chunk if `test`.
+fn chunk(file: &str, source: &str, test: bool) -> Chunk {
     Chunk {
-        name: name.to_owned(),
+        file: file.to_owned(),
         source: source.to_owned(),
+        range: 0..source.len(),
         test,
     }
 }
 
-/// Chunks named `names`, with the matching sources, none of them test chunks.
+/// Write each `(path, source)` file into `dir`, creating directories as
+/// needed.
+fn write_files(dir: &Path, files: &[(&str, &str)]) {
+    for (path, source) in files {
+        let path = dir.join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, source).unwrap();
+    }
+}
+
+/// Read an example made of `files`, failing the test with the reader's
+/// reason if it rejects them.
+fn read(files: &[(&str, &str)]) -> Example {
+    let dir = tempfile::tempdir().unwrap();
+    write_files(dir.path(), files);
+    tutorial::example(dir.path()).unwrap_or_else(|error| panic!("{error}"))
+}
+
+/// The names of the files that an example's chunks come from, in order.
+fn chunk_files(example: &Example) -> Vec<String> {
+    example
+        .chunks
+        .iter()
+        .map(|chunk| chunk.file.clone())
+        .collect()
+}
+
+/// Whole-file chunks with the given files and sources, none of them test
+/// chunks.
 fn chunks(sources: &[(&str, &str)]) -> Vec<Chunk> {
     sources
         .iter()
@@ -248,25 +280,20 @@ fn cfg_test_anywhere_but_alone_on_a_module_declaration_is_rejected() {
 /// the module's own and its descendants', and every other chunk is not.
 #[test]
 fn a_cfg_test_module_and_its_descendants_hold_test_chunks() {
-    let dir = tempfile::tempdir().unwrap();
-    let write = |path: &str, source: &str| {
-        let path = dir.path().join(path);
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(path, source).unwrap();
-    };
-    write(
-        "main.rs",
-        "mod a;\n#[cfg(test)]\nmod tests;\nmod b;\n\nfn main() {}\n",
-    );
-    write("a.rs", "struct A;\n");
-    write("tests.rs", "mod nested;\n\n#[test]\nfn checks() {}\n");
-    write("tests/nested.rs", "#[test]\nfn deeper() {}\n");
-    write("b.rs", "struct B;\n");
-
-    let chunks: Vec<(String, bool)> = tutorial::chunks(dir.path())
-        .unwrap()
+    let example = read(&[
+        (
+            "main.rs",
+            "mod a;\n#[cfg(test)]\nmod tests;\nmod b;\n\nfn main() {}\n",
+        ),
+        ("a.rs", "struct A;\n"),
+        ("tests.rs", "mod nested;\n\n#[test]\nfn checks() {}\n"),
+        ("tests/nested.rs", "#[test]\nfn deeper() {}\n"),
+        ("b.rs", "struct B;\n"),
+    ]);
+    let chunks: Vec<(String, bool)> = example
+        .chunks
         .into_iter()
-        .map(|chunk| (chunk.name, chunk.test))
+        .map(|chunk| (chunk.file, chunk.test))
         .collect();
     let expected = [
         ("a", false),
@@ -275,66 +302,174 @@ fn a_cfg_test_module_and_its_descendants_hold_test_chunks() {
         ("b", false),
         (ROOT, false),
     ]
-    .map(|(name, test)| (name.to_owned(), test));
+    .map(|(file, test)| (file.to_owned(), test));
     assert_eq!(chunks, expected);
 }
 
-/// The chunks of an example follow each file's module declarations, with each
-/// file's own items where they stand among those declarations.
+/// An example's chunks follow source order: each file's items where they
+/// stand, and each declared module's chunks where the file declares it.
 ///
-/// A file's own items come before its modules when they precede the
+/// A file's items come before its modules when they precede the
 /// declarations, between them when they stand between, after them when they
-/// follow, and not at all when the file has none.
+/// follow, on both sides when they stand on both, and not at all when the
+/// file has none.
 #[test]
-fn chunks_follow_declarations_with_own_items_where_they_stand() {
-    let dir = tempfile::tempdir().unwrap();
-    let write = |path: &str, source: &str| {
-        let path = dir.path().join(path);
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(path, source).unwrap();
-    };
-    write(
-        "main.rs",
-        "mod first;\nmod second;\nmod third;\nmod fourth;\n\nfn main() {}\n",
-    );
-    write("first.rs", "struct First;\n\nmod a;\nmod b;\n");
-    write("first/a.rs", "struct A;\n");
-    write("first/b.rs", "struct B;\n");
-    write("second.rs", "mod c;\n\nuse c::C;\n\nfn second(_: C) {}\n");
-    write("second/c.rs", "pub(super) struct C;\n");
-    write("third.rs", "mod d;\n");
-    write("third/d.rs", "struct D;\n");
-    write("fourth.rs", "mod e;\n\nstruct Fourth;\n\nmod f;\n");
-    write("fourth/e.rs", "struct E;\n");
-    write("fourth/f.rs", "struct F;\n");
-
-    let names: Vec<String> = tutorial::chunks(dir.path())
-        .unwrap()
-        .into_iter()
-        .map(|chunk| chunk.name)
-        .collect();
+fn chunks_follow_source_order_through_module_declarations() {
+    let example = read(&[
+        (
+            "main.rs",
+            "mod first;\nmod second;\nmod third;\nmod fourth;\nmod fifth;\n\nfn main() {}\n",
+        ),
+        ("first.rs", "struct First;\n\nmod a;\nmod b;\n"),
+        ("first/a.rs", "struct A;\n"),
+        ("first/b.rs", "struct B;\n"),
+        ("second.rs", "mod c;\n\nuse c::C;\n\nfn second(_: C) {}\n"),
+        ("second/c.rs", "pub(super) struct C;\n"),
+        ("third.rs", "mod d;\n"),
+        ("third/d.rs", "struct D;\n"),
+        ("fourth.rs", "mod e;\n\nstruct Fourth;\n\nmod f;\n"),
+        ("fourth/e.rs", "struct E;\n"),
+        ("fourth/f.rs", "struct F;\n"),
+        ("fifth.rs", "struct Before;\n\nmod g;\n\nstruct After;\n"),
+        ("fifth/g.rs", "struct G;\n"),
+    ]);
     assert_eq!(
-        names,
+        chunk_files(&example),
         [
             "first", "first/a", "first/b", "second/c", "second", "third/d", "fourth/e", "fourth",
-            "fourth/f", ROOT
+            "fourth/f", "fifth", "fifth/g", "fifth", ROOT
         ]
     );
 }
 
-/// A file whose own items a module declaration splits in two is rejected,
-/// since its items form one chunk, which has one place in the order.
+/// A module's prose renders where it is declared, and an item's prose before
+/// the item and the imports directly above it.
+///
+/// A module's prose is its declaration's `///` and then its file's `//!`. The
+/// crate root's `//!` never renders, and flattening deletes every doc comment
+/// from the code.
 #[test]
-fn own_items_split_by_a_module_declaration_are_rejected() {
-    let dir = tempfile::tempdir().unwrap();
-    fs::write(
-        dir.path().join("main.rs"),
-        "struct Before;\n\nmod a;\n\nfn main() {}\n",
-    )
-    .unwrap();
-    fs::write(dir.path().join("a.rs"), "struct A;\n").unwrap();
-    let result = tutorial::chunks(dir.path());
-    assert!(matches!(result, Err(error) if error.contains("together")));
+fn prose_renders_where_its_module_is_declared_and_before_its_item() {
+    let example = read(&[
+        (
+            "main.rs",
+            "//! The example alone.\n\n/// # A\nmod a;\n\nuse std::fmt;\n\n/// Main.\nfn main() {}\n",
+        ),
+        (
+            "a.rs",
+            "//! Inside a.\n\nstruct A;\n\nuse std::io;\nuse std::fs;\n\n/// ## B\n/// in two lines\nstruct B;\n",
+        ),
+    ]);
+    let prose = |text: &str| Part::Prose(text.to_owned());
+    assert_eq!(
+        example.parts,
+        [
+            prose("# A"),
+            prose("Inside a."),
+            Part::Code(0),
+            prose("## B\nin two lines"),
+            Part::Code(1),
+            prose("Main."),
+            Part::Code(2),
+        ]
+    );
+    let texts: Vec<String> = tutorial::flatten(&example.chunks)
+        .unwrap()
+        .into_iter()
+        .map(|chunk| chunk.text)
+        .collect();
+    assert_eq!(
+        texts,
+        [
+            "struct A;",
+            "use std::io;\nuse std::fs;\n\nstruct B;",
+            "use std::fmt;\n\nfn main() {}",
+        ]
+    );
+}
+
+/// Prose drops the indentation every non-blank line of its doc comment
+/// shares, and keeps the rest, as rustdoc does: an indented code block stays
+/// indented relative to the text around it, and blank lines stay blank.
+#[test]
+fn prose_drops_only_the_indentation_its_lines_share() {
+    let example = read(&[(
+        "main.rs",
+        "///   Text.\n///\n///       code\nfn main() {}\n",
+    )]);
+    assert_eq!(
+        example.parts[0],
+        Part::Prose("Text.\n\n    code".to_owned())
+    );
+}
+
+/// A doc comment anywhere but on a top-level item other than an import is
+/// rejected, since its prose would interrupt an item's code: on an import, an
+/// associated item, a field, a variant, or an item inside a body.
+#[test]
+fn a_doc_comment_inside_an_item_or_on_an_import_is_rejected() {
+    for source in [
+        "/// Prose.\nuse std::fs;\n\nfn f() {}\n",
+        "struct A;\n\nimpl A {\n    /// Prose.\n    fn f() {}\n}\n",
+        "struct A {\n    /// Prose.\n    x: u8,\n}\n",
+        "enum E {\n    /// Prose.\n    V,\n}\n",
+        "fn f() {\n    /// Prose.\n    fn g() {}\n}\n",
+        "trait T {\n    /// Prose.\n    fn f();\n}\n",
+    ] {
+        let result = tutorial::flatten(&chunks(&[("a", source)]));
+        assert!(
+            matches!(&result, Err(error) if error.contains("doc comment")),
+            "{source:?}"
+        );
+    }
+}
+
+/// Prose written as a block doc comment or an explicit `#[doc]` attribute is
+/// rejected, on an item or a module declaration alike.
+#[test]
+fn prose_in_anything_but_line_doc_comments_is_rejected() {
+    for main in [
+        "/** Prose. */\nfn main() {}\n",
+        "#[doc = \"Prose.\"]\nfn main() {}\n",
+        "/*! Prose. */\nmod a;\n\nfn main() {}\n",
+        "#[doc = \"Prose.\"]\nmod a;\n\nfn main() {}\n",
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        write_files(dir.path(), &[("main.rs", main), ("a.rs", "struct A;\n")]);
+        let result = tutorial::example(dir.path());
+        assert!(
+            matches!(&result, Err(error) if error.contains("line comments")),
+            "{main:?}"
+        );
+    }
+}
+
+/// The body renders prose as written and each chunk with text as its
+/// fragment, skipping a chunk that flattening leaves empty.
+///
+/// A skipped chunk is left out of later fragments too, so the last chunk with
+/// text shows the program complete, with no dead-code allowance or stub
+/// `main`.
+#[test]
+fn the_body_renders_prose_and_skips_empty_chunks() {
+    let parts = [
+        Part::Prose("Before.".to_owned()),
+        Part::Code(0),
+        Part::Code(1),
+        Part::Prose("Between.".to_owned()),
+        Part::Code(2),
+        Part::Code(3),
+    ];
+    let flattened = [
+        untested("struct A;"),
+        untested(""),
+        untested("fn main() {}"),
+        untested(""),
+    ];
+    assert_eq!(
+        tutorial::render(&parts, &flattened).unwrap(),
+        "\nBefore.\n\n```no_run\n# #![allow(dead_code)]\nstruct A;\n# fn main() {}\n```\n\nBetween.\n\n```no_run\n# struct A;\n#\nfn main() {}\n```\n"
+    );
 }
 
 /// Every fragment but the last allows dead code and ends with a hidden
@@ -358,37 +493,6 @@ fn a_chunk_line_rustdoc_would_hide_is_rejected() {
     for line in ["#", "  # hidden", "## unescaped"] {
         let result = tutorial::fragment(&[untested(line)], 0);
         assert!(result.is_err(), "{line:?}");
-    }
-}
-
-/// The tutorial passes the order check exactly when it references every
-/// chunk once, in teaching order, and a failure names the first difference.
-#[test]
-fn the_tutorial_references_every_chunk_once_in_order() {
-    let expected: Vec<String> = ["a", "a/b", ROOT].map(str::to_owned).to_vec();
-    let tutorial = |names: &[&str]| -> String {
-        names
-            .iter()
-            .map(|name| format!("#![doc = tutorial!(\"{name}\")]\n"))
-            .collect::<String>()
-            + "//! Prose between references is ignored.\n"
-    };
-    let check = |names: &[&str]| {
-        let found = tutorial::references(&tutorial(names)).unwrap();
-        tutorial::check_order(&expected, &found)
-    };
-
-    assert!(check(&["a", "a/b", ROOT]).is_ok());
-    for wrong in [
-        &["a", ROOT][..],
-        &["a/b", "a", ROOT],
-        &["a", "a/b", ROOT, ROOT],
-        &["a", "a/b", "a/c", ROOT],
-    ] {
-        assert!(
-            matches!(check(wrong), Err(error) if error.contains("position")),
-            "{wrong:?}"
-        );
     }
 }
 
@@ -453,5 +557,131 @@ proptest! {
             .chain(flattened[index].test_copy.iter().flat_map(|copy| std::iter::once("").chain(copy.lines())))
             .collect();
         prop_assert_eq!(body, expected);
+    }
+}
+
+/// One top-level item of a generated file.
+#[derive(Clone, Debug)]
+enum Generated {
+    /// An import of a name no other item binds.
+    Import,
+    /// A struct, with the lines of its doc comment if it has one.
+    Definition { doc: Option<Vec<String>> },
+}
+
+impl Generated {
+    /// The item's code, given its position in the file, which keeps every
+    /// name it binds unique.
+    fn code(&self, position: usize) -> String {
+        match self {
+            Generated::Import => format!("use dep{position}::Name{position};"),
+            Generated::Definition { .. } => format!("struct S{position};"),
+        }
+    }
+}
+
+/// One line of a doc comment: blank, or words with no space at either end.
+fn doc_line() -> impl Strategy<Value = String> {
+    prop_oneof![Just(String::new()), "[a-z]([a-z ]{0,8}[a-z])?"]
+}
+
+/// An item of a generated file; only a definition carries a doc comment.
+fn generated_item() -> impl Strategy<Value = Generated> {
+    prop_oneof![
+        Just(Generated::Import),
+        prop::option::of(prop::collection::vec(doc_line(), 1..4))
+            .prop_map(|doc| Generated::Definition { doc }),
+    ]
+}
+
+/// The source of a file holding `items`, each with its doc comment, separated
+/// by blank lines.
+fn generated_source(items: &[Generated]) -> String {
+    let mut source = String::new();
+    for (position, item) in items.iter().enumerate() {
+        if let Generated::Definition { doc: Some(lines) } = item {
+            for line in lines {
+                source.push_str(format!("/// {line}").trim_end());
+                source.push('\n');
+            }
+        }
+        source.push_str(&item.code(position));
+        source.push_str("\n\n");
+    }
+    source
+}
+
+/// The parts and flattened chunk texts a file of `items` should read as,
+/// computed from the items alone.
+///
+/// Each definition whose doc comment has a non-blank line splits the code
+/// before itself and the imports directly above it, with its doc lines as the
+/// prose between.
+fn expected_reading(items: &[Generated]) -> (Vec<Part>, Vec<String>) {
+    let mut parts = Vec::new();
+    let mut texts: Vec<String> = Vec::new();
+    let mut group: Vec<usize> = Vec::new();
+    let flush = |group: &mut Vec<usize>, parts: &mut Vec<Part>, texts: &mut Vec<String>| {
+        if group.is_empty() {
+            return;
+        }
+        let mut text = String::new();
+        for (at, &position) in group.iter().enumerate() {
+            if at > 0 {
+                let both_imports = [group[at - 1], position]
+                    .iter()
+                    .all(|&p| matches!(items[p], Generated::Import));
+                text.push_str(if both_imports { "\n" } else { "\n\n" });
+            }
+            text.push_str(&items[position].code(position));
+        }
+        parts.push(Part::Code(texts.len()));
+        texts.push(text);
+        group.clear();
+    };
+    for (position, item) in items.iter().enumerate() {
+        if let Generated::Definition { doc: Some(lines) } = item
+            && lines.iter().any(|line| !line.is_empty())
+        {
+            let imports = group
+                .iter()
+                .rev()
+                .take_while(|&&above| matches!(items[above], Generated::Import))
+                .count();
+            let moved = group.split_off(group.len() - imports);
+            flush(&mut group, &mut parts, &mut texts);
+            parts.push(Part::Prose(lines.join("\n")));
+            group = moved;
+        }
+        group.push(position);
+    }
+    flush(&mut group, &mut parts, &mut texts);
+    (parts, texts)
+}
+
+proptest! {
+    /// Each item's prose splits a file's code before the item and the
+    /// imports directly above it, and renders between the two chunks.
+    ///
+    /// The prose leaves no trace in the code: the chunks, flattened, hold
+    /// every item in order, with only the blank lines between consecutive
+    /// imports deleted.
+    ///
+    /// A doc comment of blank lines alone carries no prose and splits
+    /// nothing, though flattening still deletes it.
+    #[test]
+    fn prose_splits_the_code_before_each_documented_item_and_its_imports(
+        items in prop::collection::vec(generated_item(), 1..8),
+    ) {
+        let source = generated_source(&items);
+        let example = read(&[("main.rs", &source)]);
+        let texts: Vec<String> = tutorial::flatten(&example.chunks)
+            .unwrap_or_else(|error| panic!("{error}"))
+            .into_iter()
+            .map(|chunk| chunk.text)
+            .collect();
+        let (parts, expected_texts) = expected_reading(&items);
+        prop_assert_eq!(example.parts, parts);
+        prop_assert_eq!(texts, expected_texts);
     }
 }

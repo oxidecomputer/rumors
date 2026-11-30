@@ -419,12 +419,13 @@ pub mod tags;
 pub mod testing;
 mod tree;
 
-/// Expands to the tutorial's code fragment for one chunk of the kv example,
-/// which the build script renders when the `tutorial` feature is on.
+/// Expands to one of the Markdown files the build script renders from the kv
+/// example when the `tutorial` feature is on: `"Cargo.toml"`, the manifest's
+/// fragment, or `"body"`, the tutorial's prose and code.
 #[cfg(feature = "tutorial")]
 macro_rules! tutorial {
-    ($chunk:literal) => {
-        include_str!(concat!(env!("OUT_DIR"), "/tutorial/kv/", $chunk, ".md"))
+    ($file:literal) => {
+        include_str!(concat!(env!("OUT_DIR"), "/tutorial/kv/", $file, ".md"))
     };
 }
 
