@@ -77,3 +77,5 @@ impl Table {
             .filter_map(|(key, (_, value))| Some((key, value.as_ref()?)))
     }
 }
+
+mod __ {}

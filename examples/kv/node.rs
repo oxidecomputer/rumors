@@ -207,7 +207,7 @@ use rumors::error::DataLoss;
 use rumors::{Network, Participant};
 
 /// ## Gossiping with other nodes
-///
+
 /// ### Gossip, built to converge on one "winning" network
 impl Node {
     pub async fn gossip_over(
@@ -298,3 +298,5 @@ mod gossip_over_tests {
         Ok(())
     }
 }
+
+mod __ {}

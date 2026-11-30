@@ -1,26 +1,37 @@
-//! Reads the kv example as the tutorial's body, prose and code in teaching
-//! order, flattens its code into one program, and renders each chunk of that
-//! program as a code fragment between the prose.
+//! Reads the kv example as the tutorial, prose and code in teaching order,
+//! flattens its code into one program, and renders each chunk of that program
+//! as a code fragment between the prose.
 //!
 //! The example is an ordinary crate, read in source order: each file's items
 //! in the order they stand, descending into each module where its file
 //! declares it. Doc comments carry the tutorial's prose, written as `///` or
-//! `//!` line comments:
+//! `//!` line comments, or as `/** */` or `/*! */` block comments:
 //!
-//! - A module's prose is the doc comment on its declaration (`///` above
-//!   `mod key;`), followed by the `//!` comment at the top of its file, or
-//!   just inside its braces for an inline module. It
+//! - A module's prose is the outer doc comment on its declaration (`///`
+//!   above `mod key;`), followed by the inner doc comment (`//!` or `/*!`) at
+//!   the top of its file, or just inside its braces for an inline module. It
 //!   renders where the module is declared, before any of the module's code.
-//!   The crate root's `//!` comment documents the example alone and never
-//!   renders, since the tutorial's own opening introduces the program.
-//! - An item's prose is the `///` comment on a top-level item other than an
-//!   import. It renders before the item, and before any imports directly
+//!   The crate root's inner doc comment documents the example alone and never
+//!   renders, since `src/tutorial.rs` introduces the tutorial.
+//! - An item's prose is the outer doc comment on a top-level item other than
+//!   an import. It renders before the item, and before any imports directly
 //!   above it, since those belong with the code that uses them.
+//!
+//! The prose can show what only the build computes through *markers*, HTML
+//! comments that [`render`] replaces and that every other reader of the doc
+//! comments, such as rustdoc or an editor, shows as nothing. The build script
+//! names its markers. A *cut marker*, written `<!-- cut -->` or with a note to
+//! the source's reader as `<!-- cut: note -->`, instead divides the rendered
+//! tutorial into numbered pieces, which `src/tutorial.rs` includes in order,
+//! so that text belonging only to the rendered page can stand between them.
+//! [`check_includes`] holds `src/tutorial.rs` to including every piece once,
+//! in order, so no piece can go missing from the page.
 //!
 //! [`flatten`] rejects a doc comment anywhere else (on an import, a field, a
 //! variant, an associated item, or an item inside a body), since its prose
-//! would interrupt one item's code. [`example`] rejects prose written as a
-//! `/** */` block or an explicit `#[doc]` attribute.
+//! would interrupt one item's code. [`example`] rejects prose written as an
+//! explicit `#[doc]` attribute, or as a block comment decorated with a column
+//! of `*`.
 //!
 //! A module stands in its own file, or inline in its parent's file as
 //! `mod name { ... }`. An inline module's items form chunks as a file's do,
@@ -101,16 +112,16 @@ pub fn manifest_fragment(template: &str) -> String {
     format!("\n```toml\n{}\n```\n", template.trim_end_matches('\n'))
 }
 
-/// The example read in teaching order: its chunks of code, and the tutorial's
-/// body, which interleaves prose with those chunks.
+/// The example read in teaching order: its chunks of code, and the tutorial,
+/// which interleaves prose with those chunks.
 pub struct Example {
     /// Every chunk of the example, in teaching order.
     pub chunks: Vec<Chunk>,
-    /// The tutorial's body, in the order it renders.
+    /// The tutorial's parts, in the order they render.
     pub parts: Vec<Part>,
 }
 
-/// One part of the tutorial's body.
+/// One part of the tutorial.
 #[derive(Debug, PartialEq)]
 pub enum Part {
     /// Markdown prose, from a doc comment.
@@ -336,35 +347,99 @@ fn unindent(text: &str, indentation: usize) -> String {
 /// The prose of the doc comments among `attributes`, or `None` if they hold
 /// none but blank lines.
 ///
-/// Each `///` or `//!` line contributes one line of prose. As rustdoc does,
-/// the prose drops the indentation, in spaces and tabs, that every non-blank
-/// line shares, which is usually the one space after the comment marker.
+/// A run of `///` or `//!` line comments contributes one line of prose per
+/// comment. A `/** */` or `/*! */` block comment contributes its lines, less
+/// an opening or closing line that holds nothing but whitespace. Each run and
+/// each block drops the indentation, in
+/// spaces and tabs, that its non-blank lines share, which for a run of line
+/// comments is usually the one space after each marker; the pieces then join
+/// line by line, as rustdoc joins them.
 fn prose(attributes: &[Attribute], lines: &Lines, file: &str) -> Result<Option<String>, String> {
-    let mut text = Vec::new();
+    let mut groups: Vec<Vec<String>> = Vec::new();
+    let mut in_line_run = false;
     for attribute in attributes.iter().filter(|attribute| is_doc(attribute)) {
         let at = lines.range(attribute.to_token_stream()).start;
         let written = &lines.source[at..];
-        let line = match &attribute.meta {
-            Meta::NameValue(pair) if written.starts_with("///") || written.starts_with("//!") => {
-                match &pair.value {
-                    Expr::Lit(ExprLit {
-                        lit: Lit::Str(line),
-                        ..
-                    }) => line.value(),
-                    _ => unreachable!("a doc comment's value is a string literal"),
-                }
-            }
+        let line_comment = written.starts_with("///") || written.starts_with("//!");
+        let block_comment = written.starts_with("/**") || written.starts_with("/*!");
+        let value = match &attribute.meta {
+            Meta::NameValue(pair) if line_comment || block_comment => match &pair.value {
+                Expr::Lit(ExprLit {
+                    lit: Lit::Str(value),
+                    ..
+                }) => value.value(),
+                _ => unreachable!("a doc comment's value is a string literal"),
+            },
             _ => {
                 return Err(format!(
-                    "{file}: write documentation as `///` or `//!` line comments, which \
-                     the tutorial renders as prose"
+                    "{file}: write documentation as `///` or `//!` line comments, or as \
+                     `/** */` or `/*! */` block comments, which the tutorial renders as \
+                     prose"
                 ));
             }
         };
-        text.push(line);
+        if line_comment {
+            if !in_line_run {
+                groups.push(Vec::new());
+                in_line_run = true;
+            }
+            groups
+                .last_mut()
+                .expect("a run of line comments has a group")
+                .push(value);
+        } else {
+            in_line_run = false;
+            groups.push(block_lines(&value, file)?);
+        }
     }
-    let text = text.join("\n");
-    Ok(shared_indentation(text.split('\n')).map(|shared| unindent(&text, shared)))
+    let pieces: Vec<String> = groups
+        .iter()
+        .filter_map(|group| {
+            let text = group.join("\n");
+            shared_indentation(text.split('\n')).map(|shared| unindent(&text, shared))
+        })
+        .collect();
+    Ok((!pieces.is_empty()).then(|| pieces.join("\n")))
+}
+
+/// The lines of prose a block doc comment whose text is `value` holds.
+///
+/// As rustdoc does, the prose drops the line that opens the comment and the
+/// line that closes it when they hold nothing but whitespace, and keeps any
+/// text they hold. rustdoc also strips a column of `*` that decorates every
+/// line of a block comment spanning several lines, setting aside a first line
+/// that does not start with `*`, so a block decorated that way is rejected
+/// rather than read two ways.
+fn block_lines(value: &str, file: &str) -> Result<Vec<String>, String> {
+    let mut lines: Vec<&str> = value.split('\n').collect();
+    if lines.len() > 1 && lines[0].trim().is_empty() {
+        lines.remove(0);
+    }
+    if lines.len() > 1 && lines.last().is_some_and(|last| last.trim().is_empty()) {
+        lines.pop();
+    }
+    let star_column = |line: &&str| {
+        let indentation = line
+            .chars()
+            .take_while(|character| matches!(character, ' ' | '\t'))
+            .count();
+        (line.chars().nth(indentation) == Some('*')).then_some(indentation)
+    };
+    let decoratable = match lines.split_first() {
+        _ if !value.contains('\n') => &[][..],
+        Some((first, rest)) if star_column(first).is_none() => rest,
+        _ => lines.as_slice(),
+    };
+    let mut columns = decoratable.iter().map(star_column);
+    if let Some(Some(column)) = columns.next()
+        && columns.all(|other| other == Some(column))
+    {
+        return Err(format!(
+            "{file}: every line of this block doc comment starts with `*`, which rustdoc \
+             strips as decoration; write the lines undecorated"
+        ));
+    }
+    Ok(lines.into_iter().map(str::to_owned).collect())
 }
 
 /// Whether `attribute` is documentation: a doc comment, or the `#[doc = ...]`
@@ -1305,38 +1380,178 @@ fn hidden(line: &str) -> String {
     }
 }
 
-/// Render the tutorial's body: each prose part as written, and each chunk's
-/// fragment, given `flattened`, the flattening of every chunk the parts refer
-/// to.
+/// Render the tutorial: each prose part with its markers replaced, and each
+/// chunk's fragment, given `flattened`, the flattening of every chunk the
+/// parts refer to.
+///
+/// Each of `markers` pairs a marker with the text that replaces it, and the
+/// prose must hold each marker exactly once. Each cut marker in the prose
+/// ends one piece of the rendered tutorial and starts the next, so the result
+/// holds one more piece than the prose holds cut markers.
 ///
 /// A chunk that flattening leaves empty renders nothing, and its fragment is
 /// left out of every later fragment's hidden lines, so the last chunk with
 /// text is the one whose fragment shows the program complete.
-pub fn render(parts: &[Part], flattened: &[Flattened]) -> Result<String, String> {
+pub fn render(
+    parts: &[Part],
+    flattened: &[Flattened],
+    markers: &[(&str, &str)],
+) -> Result<Vec<String>, String> {
+    for (marker, _) in markers {
+        let count: usize = parts
+            .iter()
+            .map(|part| match part {
+                Part::Prose(text) => text.matches(marker).count(),
+                Part::Code(_) => 0,
+            })
+            .sum();
+        if count != 1 {
+            return Err(format!(
+                "the tutorial's prose holds `{marker}` {count} times, where it must \
+                 hold it exactly once"
+            ));
+        }
+    }
     let shown: Vec<Flattened> = flattened
         .iter()
         .filter(|chunk| !chunk.text.is_empty())
         .cloned()
         .collect();
-    let mut out = String::new();
+    let mut pieces = vec![String::new()];
     let mut next = 0;
     for part in parts {
         match part {
             Part::Prose(text) => {
-                out.push('\n');
-                out.push_str(text);
-                out.push('\n');
+                let replace = |text: &str| {
+                    markers
+                        .iter()
+                        .fold(text.to_owned(), |text, (marker, replacement)| {
+                            text.replace(marker, replacement)
+                        })
+                };
+                let mut between_cuts = split_at_cuts(text)?.into_iter();
+                let first = between_cuts.next().unwrap_or_default();
+                let current = pieces.last_mut().expect("`pieces` starts with one piece");
+                current.push('\n');
+                current.push_str(&replace(first));
+                for after in between_cuts {
+                    pieces.push(replace(after));
+                }
+                let current = pieces.last_mut().expect("`pieces` starts with one piece");
+                current.push('\n');
             }
             Part::Code(index) => {
                 let chunk = flattened
                     .get(*index)
                     .ok_or_else(|| format!("no flattened chunk at position {index}"))?;
                 if !chunk.text.is_empty() {
-                    out.push_str(&fragment(&shown, next)?);
+                    let current = pieces.last_mut().expect("`pieces` starts with one piece");
+                    current.push_str(&fragment(&shown, next)?);
                     next += 1;
                 }
             }
         }
     }
-    Ok(out)
+    Ok(pieces)
+}
+
+/// The text that opens every cut marker, which continues with ` -->`, or
+/// with `:`, a note, and `-->`.
+pub const CUT: &str = "<!-- cut";
+
+/// The text that closes a cut marker.
+const CUT_CLOSE: &str = "-->";
+
+/// `text` divided at each of its cut markers, without the markers: one more
+/// stretch than the text holds cut markers.
+///
+/// A comment that merely starts like one, such as `<!-- cutlery -->`, is no
+/// cut marker, and a cut marker without its closing `-->` is rejected.
+pub fn split_at_cuts(text: &str) -> Result<Vec<&str>, String> {
+    let mut stretches = Vec::new();
+    let mut rest = text;
+    loop {
+        let opening = rest.match_indices(CUT).map(|(at, _)| at).find(|&at| {
+            let after = &rest[at + CUT.len()..];
+            after.starts_with(" -->") || after.starts_with(':')
+        });
+        let Some(at) = opening else {
+            stretches.push(rest);
+            return Ok(stretches);
+        };
+        let after = &rest[at + CUT.len()..];
+        let close = after.find(CUT_CLOSE).ok_or_else(|| {
+            format!("the tutorial's prose opens a cut marker it never closes with `{CUT_CLOSE}`")
+        })?;
+        stretches.push(&rest[..at]);
+        rest = &after[close + CUT_CLOSE.len()..];
+    }
+}
+
+/// The directory below `$OUT_DIR` holding the rendered tutorial's pieces.
+pub const PIECES: &str = "tutorial";
+
+/// The path below `$OUT_DIR` of the rendered tutorial's piece at `index`.
+pub fn piece_path(index: usize) -> String {
+    format!("{PIECES}/{index}.md")
+}
+
+/// Check that `tutorial`, the source of `src/tutorial.rs`, includes each of
+/// the rendered tutorial's `pieces` exactly once, in order, explaining the
+/// first difference otherwise.
+///
+/// An include is an inner `#![doc = include_str!(...)]` attribute whose
+/// arguments hold a string literal naming a piece's path, `"/tutorial/0.md"`
+/// for the first.
+pub fn check_includes(tutorial: &str, pieces: usize) -> Result<(), String> {
+    let file = parse(tutorial, "src/tutorial.rs")?;
+    let mut included = Vec::new();
+    for attribute in &file.attrs {
+        if let Meta::NameValue(pair) = &attribute.meta
+            && pair.path.is_ident("doc")
+            && let Expr::Macro(call) = &pair.value
+            && call.mac.path.is_ident("include_str")
+        {
+            included.extend(
+                string_literals(call.mac.tokens.clone())
+                    .iter()
+                    .find_map(|path| {
+                        path.strip_prefix(&format!("/{PIECES}/"))?
+                            .strip_suffix(".md")?
+                            .parse::<usize>()
+                            .ok()
+                    }),
+            );
+        }
+    }
+    let expected: Vec<usize> = (0..pieces).collect();
+    if included == expected {
+        return Ok(());
+    }
+    Err(format!(
+        "src/tutorial.rs must include the rendered tutorial's pieces 0 through {}, \
+         each once and in order, as `#![doc = include_str!(concat!(env!(\"OUT_DIR\"), \
+         \"/{PIECES}/0.md\"))]` and so on; it includes {included:?}",
+        pieces.saturating_sub(1)
+    ))
+}
+
+/// The values of the string literals in `tokens`, searching groups.
+fn string_literals(tokens: TokenStream) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut pending = vec![tokens];
+    while let Some(tokens) = pending.pop() {
+        for token in tokens {
+            match token {
+                TokenTree::Literal(literal) => {
+                    if let Lit::Str(string) = Lit::new(literal) {
+                        found.push(string.value());
+                    }
+                }
+                TokenTree::Group(group) => pending.push(group.stream()),
+                _ => {}
+            }
+        }
+    }
+    found
 }

@@ -69,3 +69,5 @@ pub fn router(node: Arc<Node>) -> Router {
         .route("/{key}", get(read).delete(remove))
         .with_state(node)
 }
+
+mod __ {}

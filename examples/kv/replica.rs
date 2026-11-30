@@ -25,7 +25,7 @@ impl Replica {
 use futures::StreamExt;
 
 /// ## Updating the replica, and keeping it up to date
-///
+
 /// ### Keeping up to date with every update
 impl Replica {
     pub async fn keep_updated(self) {
@@ -74,3 +74,5 @@ impl Replica {
             .collect()
     }
 }
+
+mod __ {}

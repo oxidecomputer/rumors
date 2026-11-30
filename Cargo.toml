@@ -207,7 +207,7 @@ authors.workspace = true
 repository.workspace = true
 readme = "README.md"
 # The package carries the library, plus the kv example and the build script
-# that renders it as the tutorial's body under the `tutorial` feature, which
+# that renders it as the tutorial under the `tutorial` feature, which
 # docs.rs builds with. The test suites, benches and other examples build on
 # `rumors-testkit`, which is never published, and the formal models, tools and
 # CI configuration verify this repository rather than the crate.

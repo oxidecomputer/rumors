@@ -62,3 +62,5 @@ fn parse_peer(address: &str) -> Result<Authority> {
     );
     Ok(authority)
 }
+
+mod __ {}

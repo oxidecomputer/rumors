@@ -424,24 +424,76 @@ fn a_doc_comment_inside_an_item_or_on_an_import_is_rejected() {
     }
 }
 
-/// Prose written as a block doc comment or an explicit `#[doc]` attribute is
-/// rejected, on an item or a module declaration alike.
+/// Prose in an explicit `#[doc]` attribute, or in a block doc comment whose
+/// lines a column of `*` decorates, is rejected, on an item or a module
+/// declaration alike.
+///
+/// rustdoc strips such a column, setting aside a first line that does not
+/// start with `*`, so the decorated cases include a block whose text starts
+/// on its opening line.
 #[test]
-fn prose_in_anything_but_line_doc_comments_is_rejected() {
-    for main in [
-        "/** Prose. */\nfn main() {}\n",
-        "#[doc = \"Prose.\"]\nfn main() {}\n",
-        "/*! Prose. */\nmod a;\n\nfn main() {}\n",
-        "#[doc = \"Prose.\"]\nmod a;\n\nfn main() {}\n",
+fn prose_in_anything_but_plain_doc_comments_is_rejected() {
+    for (main, reason) in [
+        ("#[doc = \"Prose.\"]\nfn main() {}\n", "line comments"),
+        (
+            "#[doc = \"Prose.\"]\nmod a;\n\nfn main() {}\n",
+            "line comments",
+        ),
+        ("/**\n * One.\n * Two.\n */\nfn main() {}\n", "decoration"),
+        (
+            "/** Opening.\n * One.\n * Two.\n */\nfn main() {}\n",
+            "decoration",
+        ),
+        (
+            "/*!\n * One.\n * Two.\n */\nmod a;\n\nfn main() {}\n",
+            "decoration",
+        ),
     ] {
         let dir = tempfile::tempdir().unwrap();
         write_files(dir.path(), &[("main.rs", main), ("a.rs", "struct A;\n")]);
         let result = tutorial::example(dir.path());
         assert!(
-            matches!(&result, Err(error) if error.contains("line comments")),
+            matches!(&result, Err(error) if error.contains(reason)),
             "{main:?}"
         );
     }
+}
+
+/// A block doc comment's prose is its lines, less a blank opening or closing
+/// line, without the indentation they share, and it joins the line comments
+/// around it line by line, each run unindented on its own.
+///
+/// Text on the line that opens or closes a block is prose too, as rustdoc
+/// reads it. A line that starts with `*` stays prose when not every line
+/// does, so `**bold**` at the start of a line is bold rather than decoration,
+/// and so does a one-line block's.
+#[test]
+fn block_doc_comments_read_as_rustdoc_reads_them() {
+    let example = read(&[
+        (
+            "main.rs",
+            "/// # A\nmod a;\n\n/// # Main\n\n/**\n**Bold** start.\n\n    Indented code.\n*/\nfn main() {}\n\n/** Opening text,\nclosing text. */\nstruct B;\n\n/** * One line. */\nstruct C;\n",
+        ),
+        (
+            "a.rs",
+            "/*!\n    Inside a,\n    indented.\n    */\n\nstruct A;\n",
+        ),
+    ]);
+    let prose = |text: &str| Part::Prose(text.to_owned());
+    assert_eq!(
+        example.parts,
+        [
+            prose("# A"),
+            prose("Inside a,\nindented."),
+            Part::Code(0),
+            prose("# Main\n**Bold** start.\n\n    Indented code."),
+            Part::Code(1),
+            prose(" Opening text,\nclosing text. "),
+            Part::Code(2),
+            prose("* One line. "),
+            Part::Code(3),
+        ]
+    );
 }
 
 /// The body renders prose as written and each chunk with text as its
@@ -467,9 +519,117 @@ fn the_body_renders_prose_and_skips_empty_chunks() {
         untested(""),
     ];
     assert_eq!(
-        tutorial::render(&parts, &flattened).unwrap(),
-        "\nBefore.\n\n```no_run\n# #![allow(dead_code)]\nstruct A;\n# fn main() {}\n```\n\nBetween.\n\n```no_run\n# struct A;\n#\nfn main() {}\n```\n"
+        tutorial::render(&parts, &flattened, &[]).unwrap(),
+        [
+            "\nBefore.\n\n```no_run\n# #![allow(dead_code)]\nstruct A;\n# fn main() {}\n```\n\nBetween.\n\n```no_run\n# struct A;\n#\nfn main() {}\n```\n"
+        ]
     );
+}
+
+/// Each marker in the prose renders as its replacement, wherever it stands in
+/// a line, and the prose must hold each marker exactly once.
+#[test]
+fn each_marker_renders_as_its_replacement_and_must_appear_once() {
+    let markers = [
+        ("<!-- count -->", "42"),
+        ("<!-- block -->", "\n```toml\nx = 1\n```\n"),
+    ];
+    let prose = |texts: &[&str]| -> Vec<Part> {
+        texts
+            .iter()
+            .map(|text| Part::Prose((*text).to_owned()))
+            .collect()
+    };
+    let rendered = tutorial::render(
+        &prose(&["In <!-- count --> lines:", "<!-- block -->"]),
+        &[],
+        &markers,
+    );
+    assert_eq!(
+        rendered.unwrap(),
+        ["\nIn 42 lines:\n\n\n```toml\nx = 1\n```\n\n"]
+    );
+    for texts in [
+        &["In <!-- count --> lines:"][..],
+        &["<!-- count --> <!-- count -->", "<!-- block -->"],
+    ] {
+        let result = tutorial::render(&prose(texts), &[], &markers);
+        assert!(
+            matches!(&result, Err(error) if error.contains("exactly once")),
+            "{texts:?}"
+        );
+    }
+}
+
+/// Each cut marker in the prose, mid-text or alone, ends one piece of the
+/// rendered tutorial and starts the next, with the code between cuts in the
+/// piece it stands in, and markers replaced on either side of a cut.
+#[test]
+fn each_cut_divides_the_rendered_tutorial_into_pieces() {
+    let parts = [
+        Part::Prose("Before <!-- count --><!-- cut: a note -->after.".to_owned()),
+        Part::Code(0),
+        Part::Prose("<!-- cut -->".to_owned()),
+        Part::Code(1),
+    ];
+    let flattened = [untested("struct A;"), untested("fn main() {}")];
+    let pieces = tutorial::render(&parts, &flattened, &[("<!-- count -->", "42")]).unwrap();
+    assert_eq!(
+        pieces,
+        [
+            "\nBefore 42",
+            "after.\n\n```no_run\n# #![allow(dead_code)]\nstruct A;\n# fn main() {}\n```\n\n",
+            "\n\n```no_run\n# struct A;\n#\nfn main() {}\n```\n",
+        ]
+    );
+}
+
+/// A cut marker is `<!-- cut -->` or `<!-- cut: note -->`, wherever it stands
+/// in the text; a comment that merely starts like one is text, and a cut
+/// marker never closed is rejected.
+#[test]
+fn cut_markers_divide_text_and_nothing_else_does() {
+    let split = |text| tutorial::split_at_cuts(text).unwrap();
+    assert_eq!(split("a<!-- cut -->b"), ["a", "b"]);
+    assert_eq!(split("a\n<!-- cut: why, here -->\nb"), ["a\n", "\nb"]);
+    assert_eq!(split("<!-- cut --><!-- cut -->"), ["", "", ""]);
+    assert_eq!(split("a<!-- cutlery -->b"), ["a<!-- cutlery -->b"]);
+    assert_eq!(split("no cut"), ["no cut"]);
+    let unclosed = tutorial::split_at_cuts("a<!-- cut: never closed");
+    assert!(matches!(unclosed, Err(error) if error.contains("never closes")));
+}
+
+/// `src/tutorial.rs` passes the include check exactly when it includes every
+/// rendered piece once, in order, at the paths the build script writes them
+/// to, and a failure names what it includes.
+#[test]
+fn the_tutorial_must_include_every_piece_once_in_order() {
+    let tutorial = |pieces: &[usize]| -> String {
+        pieces
+            .iter()
+            .map(|&index| {
+                format!(
+                    "#![doc = include_str!(concat!(env!(\"OUT_DIR\"), \"/{}\"))]\n//! Text between pieces.\n",
+                    tutorial::piece_path(index)
+                )
+            })
+            .collect()
+    };
+    assert!(tutorial::check_includes(&tutorial(&[0, 1, 2]), 3).is_ok());
+    assert!(tutorial::check_includes(&tutorial(&[]), 0).is_ok());
+    for wrong in [
+        &[0, 2][..],
+        &[1, 0, 2],
+        &[0, 1, 1, 2],
+        &[0, 1, 2, 3],
+        &[0, 1],
+    ] {
+        let result = tutorial::check_includes(&tutorial(wrong), 3);
+        assert!(
+            matches!(&result, Err(error) if error.contains("each once and in order")),
+            "{wrong:?}"
+        );
+    }
 }
 
 /// An inline test module reads in place, as a file module would, and its

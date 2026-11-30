@@ -55,6 +55,12 @@
 # offender followed by the source it found there, so the offender is named the
 # way the rest of the gate names its failures.
 #
+# Block comments: a `/** */` or `/*! */` block doc comment is doc prose like
+# its line-comment forms, and a plain `/* */` block comment reaches rustdoc as
+# nothing, like a `//` comment. The linter recognizes a block comment that
+# opens a line; a block comment opened after code on the same line stays part
+# of that code line.
+#
 # Whitespace discipline: a paragraph break is a doc line whose content is
 # empty after removing spaces and tabs only — the characters CommonMark
 # treats as blank-line whitespace. Any other character, U+00A0 included, is
@@ -99,6 +105,59 @@ def doc_marker(stripped):
     return None
 
 
+def block_opening(stripped):
+    """Classify a line by the block comment it opens, if any.
+
+    `"doc"` for `/**` or `/*!` (but not `/***`, nor the empty comment `/**/`),
+    `"plain"` for any other `/*`, and `None` when the line opens no block
+    comment.
+    """
+    if not stripped.startswith("/*"):
+        return None
+    if stripped.startswith("/*!"):
+        return "doc"
+    if stripped.startswith("/**") and not stripped.startswith(("/***", "/**/")):
+        return "doc"
+    return "plain"
+
+
+def block_extent(lines, start):
+    """The index just past the line that closes the block comment opening
+    `lines[start]`, counting nested `/* */` pairs as Rust does; the end of
+    `lines` if the comment never closes."""
+    depth = 0
+    for index in range(start, len(lines)):
+        line = lines[index].lstrip() if index == start else lines[index]
+        at = 0
+        while at < len(line) - 1:
+            pair = line[at:at + 2]
+            if pair == "/*":
+                depth += 1
+                at += 2
+            elif pair == "*/":
+                depth -= 1
+                at += 2
+                if depth == 0:
+                    return index + 1
+            else:
+                at += 1
+    return len(lines)
+
+
+def block_contents(lines, start, end):
+    """The text of the block doc comment spanning `lines[start:end]`, line by
+    line, without its delimiters; an opening or closing line that holds
+    nothing else contributes no line."""
+    text = "\n".join(lines[start:end]).lstrip()[3:]
+    text = text[: text.rfind("*/")] if "*/" in text else text
+    contents = text.split("\n")
+    if contents and not contents[0].strip(" \t"):
+        contents = contents[1:]
+    if contents and not contents[-1].strip(" \t"):
+        contents = contents[:-1]
+    return contents
+
+
 def doc_content(stripped, marker):
     """The text of a doc line with its marker and one optional space removed."""
     rest = stripped[len(marker):]
@@ -116,6 +175,30 @@ def rendered_length(summary):
     )
 
 
+def first_paragraph(contents):
+    """The lines of `contents`, a doc comment's text line by line, up to its
+    first paragraph break.
+
+    A fenced code block can hold blank lines that are not paragraph breaks, so
+    the scan tracks fence state. CommonMark admits two fence markers, backtick
+    and tilde, and a fence closes only on its own marker (the other marker
+    inside it is literal content), so the opening character is part of the
+    state.
+    """
+    summary = []
+    fence_char = None
+    for content in contents:
+        lead = content.lstrip()[:3]
+        if lead in ("```", "~~~") and fence_char in (None, lead[0]):
+            fence_char = None if fence_char else lead[0]
+            summary.append(content)
+        elif content.strip(" \t") == "" and fence_char is None:
+            break
+        else:
+            summary.append(content)
+    return summary
+
+
 def long_summaries(lines, filename):
     """Yield (line_number, summary_lines) for each over-long summary in a file.
 
@@ -127,6 +210,7 @@ def long_summaries(lines, filename):
     """
     i = 0
     n = len(lines)
+    kinds = doc_stream_kinds(lines)
     # True until the first line that is neither blank, a comment, nor an
     # inner attribute: a `//!` run seen while this holds is the file's own
     # module doc, which for a crate root is exempt (see CRATE_ROOT_NAMES).
@@ -134,6 +218,26 @@ def long_summaries(lines, filename):
     while i < n:
         stripped = lines[i].lstrip()
         marker = doc_marker(stripped)
+        block = block_opening(stripped)
+        if block is not None:
+            # A block doc comment is a doc comment of its own unless doc text
+            # stands above it, past any lines rustdoc never sees, which then
+            # supplies the comment's summary. A plain block comment is a
+            # comment.
+            end = block_extent(lines, i)
+            above = i - 1
+            while above >= 0 and kinds[above] == "invisible":
+                above -= 1
+            continued = above >= 0 and kinds[above] != "code"
+            if block == "doc" and not continued:
+                inner = stripped.startswith("/*!")
+                crate_doc = prelude and inner and filename in CRATE_ROOT_NAMES
+                prelude = prelude and inner
+                summary = first_paragraph(block_contents(lines, i, end))
+                if not crate_doc and rendered_length(summary) > MAX_SUMMARY_CHARS:
+                    yield (i + 1, summary)
+            i = end
+            continue
         if marker is None:
             if stripped and not stripped.startswith(("#!", "//")):
                 prelude = False
@@ -142,30 +246,15 @@ def long_summaries(lines, filename):
 
         # Walk to the end of this contiguous run of doc-comment lines, then
         # measure only its first paragraph: the content lines before the first
-        # blank doc line. A fenced code block can hold blank lines that are not
-        # paragraph breaks, so track fence state while scanning. CommonMark
-        # admits two fence markers, backtick and tilde, and a fence closes
-        # only on its own marker — the other marker inside it is literal
-        # content — so the opening character is part of the state.
+        # blank doc line.
         start = i
         crate_doc = prelude and marker == "//!" and filename in CRATE_ROOT_NAMES
         prelude = False
-        summary = []
-        fence_char = None
-        paragraph_open = True
+        contents = []
         while i < n and doc_marker(lines[i].lstrip()) is not None:
-            content = doc_content(lines[i].lstrip(), marker)
-            if paragraph_open:
-                lead = content.lstrip()[:3]
-                if lead in ("```", "~~~") and fence_char in (None, lead[0]):
-                    fence_char = None if fence_char else lead[0]
-                    summary.append(content)
-                elif content.strip(" \t") == "" and fence_char is None:
-                    paragraph_open = False
-                else:
-                    summary.append(content)
+            contents.append(doc_content(lines[i].lstrip(), marker))
             i += 1
-
+        summary = first_paragraph(contents)
         if not crate_doc and rendered_length(summary) > MAX_SUMMARY_CHARS:
             yield (start + 1, summary)
 
@@ -195,6 +284,25 @@ def doc_stream_kind(stripped):
     return "code"
 
 
+def doc_stream_kinds(lines):
+    """Classify every line of a file as `doc_stream_kind` does, with each line
+    of a block comment that opens a line taking the block's kind: `"text"` for
+    a block doc comment, `"invisible"` for a plain one."""
+    kinds = []
+    index = 0
+    while index < len(lines):
+        stripped = lines[index].lstrip()
+        block = block_opening(stripped)
+        if block is None:
+            kinds.append(doc_stream_kind(stripped))
+            index += 1
+            continue
+        end = block_extent(lines, index)
+        kinds.extend(["text" if block == "doc" else "invisible"] * (end - index))
+        index = end
+    return kinds
+
+
 def unseparated_includes(lines):
     """Yield (line_number, side) for each included file that abuts doc prose.
 
@@ -206,7 +314,7 @@ def unseparated_includes(lines):
     Running off either end of the file reads as `"code"` — the doc run simply
     ends there, which separates the include from everything.
     """
-    kinds = [doc_stream_kind(line.lstrip()) for line in lines]
+    kinds = doc_stream_kinds(lines)
 
     def neighbor(index, step):
         index += step
@@ -256,6 +364,14 @@ def self_test():
         # blank-line whitespace is spaces and tabs only, so such a line does
         # not close the paragraph standing before the include.
         (f"/// Prose.\n/// \u00a0\n{include}\n///\n/// More.", [(3, "before")]),
+        # A block doc comment is prose on either side, so it owes a blank doc
+        # line just as line comments do; a plain block comment is invisible.
+        (f"/*!\nProse.\n*/\n{include}\n//!\n//! More.", [(4, "before")]),
+        (f"//!\n{include}\n/*!\nMore.\n*/", [(2, "after")]),
+        (f"/*!\nProse.\n*/\n//!\n{include}\n//!\n/*!\nMore.\n*/", []),
+        (f"/** One line. */\n{include}\n///", [(2, "before")]),
+        (f"/// Prose.\n/* plain\n   comment */\n{include}\n///\n/// More.", [(4, "before")]),
+        (f"///\n/* outer /* nested */ still */\n{include}\n///", []),
         # Consecutive includes are all raw content: no separator is owed.
         (f"///\n{include}\n{include}\n///", []),
         # Code on either side ends the doc run, which separates by itself.
@@ -346,6 +462,26 @@ def self_test():
         # it is body prose, never summary.
         ("space-tab line ends the paragraph", "blank.rs",
          f"/// {wide}\n/// \t \n/// {wide}\nfn f() {{}}\n", []),
+        # A block doc comment's first paragraph is its summary, measured
+        # from its opening line...
+        ("over-budget block summary", "block.rs",
+         f"/**\n{wide}\n{wide}\n*/\nfn f() {{}}\n", [1]),
+        ("block summary with body", "block.rs",
+         f"/**\n{ok}\n\n{wide}\n{wide}\n*/\nfn f() {{}}\n", []),
+        ("one-line block summary", "block.rs",
+         f"/** {wide} {wide} */\nfn f() {{}}\n", [1]),
+        # ...exempt as a crate root's lede, as its line form is...
+        ("crate-root block lede exempt", "lib.rs",
+         f"/*!\n{wide}\n{wide}\n*/\nfn f() {{}}\n", []),
+        # ...and no summary of its own below a doc line, whose run supplies
+        # the comment's summary.
+        ("block below a doc line", "block.rs",
+         f"/// # Heading\n/**\n{wide}\n{wide}\n*/\nfn f() {{}}\n", []),
+        ("block below a doc line past a blank source line", "block.rs",
+         f"//! # Heading\n\n/*!\n{wide}\n{wide}\n*/\nfn f() {{}}\n", []),
+        # A plain block comment is no doc comment, however wide.
+        ("plain block comment", "plain.rs",
+         f"/*\n{wide}\n{wide}\n*/\nfn f() {{}}\n", []),
     ]
     for name, filename, text, expected in cases:
         found = [line for line, _ in long_summaries(text.splitlines(), filename)]

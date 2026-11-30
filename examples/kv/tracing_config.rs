@@ -18,3 +18,5 @@ pub fn log_to_stderr() {
         )
         .init();
 }
+
+mod __ {}

@@ -1,20 +1,9 @@
-//! Renders the kv example as the tutorial's body, its prose and code
-//! fragments, when the `tutorial` feature is on; `build/tutorial.rs` explains
-//! how.
+//! Renders the kv example as the tutorial, its prose and code fragments,
+//! when the `tutorial` feature is on; `build/tutorial.rs` explains how.
 
 #[cfg(feature = "tutorial")]
 #[path = "build/tutorial.rs"]
 mod tutorial;
-
-/// The name of the fragment showing the example's manifest, which the
-/// tutorial includes before its body.
-#[cfg(feature = "tutorial")]
-const MANIFEST: &str = "Cargo.toml";
-
-/// The name of the tutorial's body: the example's prose and code, in teaching
-/// order.
-#[cfg(feature = "tutorial")]
-const BODY: &str = "body";
 
 /// The file holding the example's manifest. Cargo leaves a subdirectory
 /// holding a `Cargo.toml` out of a package, which would drop the example from
@@ -22,14 +11,16 @@ const BODY: &str = "body";
 #[cfg(feature = "tutorial")]
 const MANIFEST_TEMPLATE: &str = "Cargo.toml.template";
 
-/// The file holding the one-file program's count of non-blank lines outside its
-/// tests.
-///
-/// It holds bare digits with no trailing newline, so the tutorial can include
-/// it mid-sentence. Its extension keeps it apart from the `.md` files that
-/// `tutorial!` includes.
+/// The marker the tutorial's prose holds where the example's manifest
+/// renders, standing on a line of its own.
 #[cfg(feature = "tutorial")]
-const LINE_COUNT: &str = "lines.txt";
+const MANIFEST_MARKER: &str =
+    "<!-- Use Cargo.toml.template, in this directory, as your Cargo.toml. -->";
+
+/// The marker the tutorial's prose holds, mid-sentence, where the one-file
+/// program's count of non-blank lines outside its tests renders.
+#[cfg(feature = "tutorial")]
+const LINE_COUNT_MARKER: &str = "<!-- line count -->";
 
 fn main() {
     println!("cargo::rerun-if-changed=build.rs");
@@ -40,44 +31,53 @@ fn main() {
     }
 }
 
-/// Write the manifest's fragment, the tutorial's body, and the one-file
-/// program's line count to `$OUT_DIR/tutorial/kv`.
+/// Write the rendered tutorial's pieces to `$OUT_DIR`, replacing any earlier
+/// pieces, and check that `src/tutorial.rs` includes every one in order.
 #[cfg(feature = "tutorial")]
 fn generate() -> Result<(), String> {
     use std::env;
     use std::fs;
-    use std::path::{Path, PathBuf};
+    use std::path::PathBuf;
 
     let var = |name: &str| env::var(name).map_err(|error| format!("${name}: {error}"));
     let crate_dir = PathBuf::from(var("CARGO_MANIFEST_DIR")?);
     let example_dir = crate_dir.join("examples/kv");
-    for watched in [crate_dir.join("build"), example_dir.clone()] {
+    let tutorial_source = crate_dir.join("src/tutorial.rs");
+    for watched in [
+        crate_dir.join("build"),
+        example_dir.clone(),
+        tutorial_source.clone(),
+    ] {
         println!("cargo::rerun-if-changed={}", watched.display());
     }
 
     let example = tutorial::example(&example_dir)?;
     let flattened = tutorial::flatten(&example.chunks)?;
-    let out = PathBuf::from(var("OUT_DIR")?).join("tutorial/kv");
-    fs::create_dir_all(&out).map_err(|error| format!("creating {}: {error}", out.display()))?;
-    let write = |path: &Path, contents: String| {
-        fs::write(path, contents).map_err(|error| format!("writing {}: {error}", path.display()))
-    };
-    write(
-        &out.join(format!("{BODY}.md")),
-        tutorial::render(&example.parts, &flattened)?,
-    )?;
-    write(
-        &out.join(LINE_COUNT),
-        line_count(&example.chunks, &flattened).to_string(),
-    )?;
-
     let template_path = example_dir.join(MANIFEST_TEMPLATE);
     let template = fs::read_to_string(&template_path)
         .map_err(|error| format!("reading {}: {error}", template_path.display()))?;
-    write(
-        &out.join(format!("{MANIFEST}.md")),
-        tutorial::manifest_fragment(&template),
-    )
+    let manifest = tutorial::manifest_fragment(&template);
+    let lines = line_count(&example.chunks, &flattened).to_string();
+    let pieces = tutorial::render(
+        &example.parts,
+        &flattened,
+        &[(MANIFEST_MARKER, &manifest), (LINE_COUNT_MARKER, &lines)],
+    )?;
+
+    let out = PathBuf::from(var("OUT_DIR")?);
+    let dir = out.join(tutorial::PIECES);
+    if dir.exists() {
+        fs::remove_dir_all(&dir).map_err(|error| format!("removing {}: {error}", dir.display()))?;
+    }
+    fs::create_dir_all(&dir).map_err(|error| format!("creating {}: {error}", dir.display()))?;
+    for (index, piece) in pieces.iter().enumerate() {
+        let path = out.join(tutorial::piece_path(index));
+        fs::write(&path, piece).map_err(|error| format!("writing {}: {error}", path.display()))?;
+    }
+
+    let tutorial = fs::read_to_string(&tutorial_source)
+        .map_err(|error| format!("reading {}: {error}", tutorial_source.display()))?;
+    tutorial::check_includes(&tutorial, pieces.len())
 }
 
 /// The number of non-blank lines in the one-file program outside its test

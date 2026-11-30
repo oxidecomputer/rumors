@@ -419,16 +419,6 @@ pub mod tags;
 pub mod testing;
 mod tree;
 
-/// Expands to one of the Markdown files the build script renders from the kv
-/// example when the `tutorial` feature is on: `"Cargo.toml"`, the manifest's
-/// fragment, or `"body"`, the tutorial's prose and code.
-#[cfg(feature = "tutorial")]
-macro_rules! tutorial {
-    ($file:literal) => {
-        include_str!(concat!(env!("OUT_DIR"), "/tutorial/kv/", $file, ".md"))
-    };
-}
-
 #[cfg(feature = "tutorial")]
 pub mod tutorial;
 
