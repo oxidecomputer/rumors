@@ -8,7 +8,8 @@
 //! `//!` line comments:
 //!
 //! - A module's prose is the doc comment on its declaration (`///` above
-//!   `mod key;`), followed by the `//!` comment at the top of its file. It
+//!   `mod key;`), followed by the `//!` comment at the top of its file, or
+//!   just inside its braces for an inline module. It
 //!   renders where the module is declared, before any of the module's code.
 //!   The crate root's `//!` comment documents the example alone and never
 //!   renders, since the tutorial's own opening introduces the program.
@@ -55,6 +56,13 @@
 //! build: an import of new names belongs inside the test that uses it. It
 //! rejects a test outside a test chunk too, which the line count would include.
 //!
+//! A test module stands in its own file, or inline in its parent's file as
+//! `#[cfg(test)] mod name { ... }`. An inline module's items form chunks as a
+//! file's do, and their fragments show them without the indentation the
+//! module's braces add. Removing that indentation would change the value of a
+//! literal spanning several lines, so [`flatten`] rejects one inside an inline
+//! module.
+//!
 //! Each fragment is a `no_run` doctest whose hidden lines hold every earlier
 //! chunk, so the doctests compile every prefix of the program: a chunk that
 //! refers to anything in a later chunk fails its own fragment. Rustdoc compiles
@@ -73,7 +81,8 @@ use proc_macro2::{LineColumn, Span, TokenStream, TokenTree};
 use quote::ToTokens;
 use syn::visit::{self, Visit};
 use syn::{
-    AttrStyle, Attribute, Expr, ExprLit, ImplItem, Item, ItemFn, Lit, Meta, UseTree, Visibility,
+    AttrStyle, Attribute, Expr, ExprLit, ImplItem, Item, ItemFn, ItemMod, Lit, Meta, UseTree,
+    Visibility,
 };
 
 /// The name of the chunk that holds the crate root's own items.
@@ -135,13 +144,26 @@ pub fn example(dir: &Path) -> Result<Example, String> {
     Ok(example)
 }
 
+/// Where a run of items being read stands: its module and the file that
+/// holds it.
+struct Place<'a> {
+    /// The example's directory.
+    dir: &'a Path,
+    /// The module's path below the crate root (`node`, or `node/tests` for an
+    /// inline module inside `node.rs`), or `None` for the root itself.
+    module: Option<&'a str>,
+    /// The name of the file holding the items, as [`Chunk::file`] gives it.
+    file: &'a str,
+    /// The file's lines.
+    lines: &'a Lines<'a>,
+}
+
 impl Example {
-    /// Add the parts of the module at `module` (a path below the crate root,
-    /// or `None` for the root itself), as test chunks if `test`.
+    /// Add the parts of the file module at `module` (a path below the crate
+    /// root, or `None` for the root itself), as test chunks if `test`.
     ///
-    /// The module's `//!` prose comes first, unless it is the root. Then each
-    /// item adds its prose and its code in source order, and each module
-    /// declaration adds its prose and then the declared module's parts.
+    /// The module's `//!` prose comes first, unless it is the root, and then
+    /// the parts of its items.
     fn read(&mut self, dir: &Path, module: Option<&str>, test: bool) -> Result<(), String> {
         let (file, path) = match module {
             None => (ROOT.to_owned(), dir.join("main.rs")),
@@ -155,21 +177,39 @@ impl Example {
         if module.is_some() {
             self.prose(module_prose);
         }
+        let start = after_inner_attributes(&parsed.attrs, &lines).unwrap_or(0);
+        let place = Place {
+            dir,
+            module,
+            file: &file,
+            lines: &lines,
+        };
+        self.read_items(&place, &parsed.items, start..source.len(), test)
+    }
 
-        let mut declarations = declared_modules(&parsed, &file)?.into_iter();
-        let mut start = parsed
-            .attrs
-            .iter()
-            .filter(|attribute| matches!(attribute.style, AttrStyle::Inner(_)))
-            .map(|attribute| {
-                lines
-                    .whole_lines(attribute.to_token_stream(), String::new())
-                    .range
-                    .end
-            })
-            .max()
-            .unwrap_or(0);
-        for (index, item) in parsed.items.iter().enumerate() {
+    /// Add the parts of `items`, the items of one module standing in `range`
+    /// of their file, as test chunks if `test`.
+    ///
+    /// Each item adds its prose and its code in source order, and each module
+    /// declaration adds its prose and then the declared module's parts, read
+    /// from its file or from between its braces.
+    fn read_items(
+        &mut self,
+        place: &Place,
+        items: &[Item],
+        range: Range<usize>,
+        test: bool,
+    ) -> Result<(), String> {
+        let Place {
+            dir,
+            module,
+            file,
+            lines,
+        } = *place;
+        let source = lines.source;
+        let mut declarations = declared_modules(items, file)?.into_iter();
+        let mut start = range.start;
+        for (index, item) in items.iter().enumerate() {
             match item {
                 Item::Mod(declaration) => {
                     let Declaration {
@@ -181,34 +221,52 @@ impl Example {
                     let declared = lines
                         .whole_lines(declaration.to_token_stream(), String::new())
                         .range;
-                    self.chunk(&file, &source, start..declared.start, test);
-                    self.prose(prose(&declaration.attrs, &lines, &file)?);
+                    let (inner, outer): (Vec<Attribute>, Vec<Attribute>) = declaration
+                        .attrs
+                        .iter()
+                        .cloned()
+                        .partition(|attribute| matches!(attribute.style, AttrStyle::Inner(_)));
+                    self.chunk(file, source, start..declared.start, test);
+                    self.prose(prose(&outer, lines, file)?);
                     let child = match module {
                         None => name,
                         Some(module) => format!("{module}/{name}"),
                     };
-                    self.read(dir, Some(&child), test || cfg_test)?;
+                    match &declaration.content {
+                        None => self.read(dir, Some(&child), test || cfg_test)?,
+                        Some((braces, nested)) => {
+                            let open = lines.offset(braces.span.open().end());
+                            let close = lines.boundary(lines.offset(braces.span.close().start()));
+                            self.prose(prose(&inner, lines, file)?);
+                            let begin = after_inner_attributes(&inner, lines).unwrap_or(open);
+                            let place = Place {
+                                module: Some(&child),
+                                ..*place
+                            };
+                            self.read_items(&place, nested, begin..close, test || cfg_test)?;
+                        }
+                    }
                     start = declared.end;
                 }
                 Item::Use(_) => {}
                 item => {
-                    let Some(text) = prose(item_attributes(item), &lines, &file)? else {
+                    let Some(text) = prose(item_attributes(item), lines, file)? else {
                         continue;
                     };
-                    let imports_above = parsed.items[..index]
+                    let imports_above = items[..index]
                         .iter()
                         .rev()
                         .take_while(|above| matches!(above, Item::Use(_)))
                         .count();
-                    let first = &parsed.items[index - imports_above];
+                    let first = &items[index - imports_above];
                     let split = lines.boundary(lines.range(first.to_token_stream()).start);
-                    self.chunk(&file, &source, start..split, test);
+                    self.chunk(file, source, start..split, test);
                     self.parts.push(Part::Prose(text));
                     start = split;
                 }
             }
         }
-        self.chunk(&file, &source, start..source.len(), test);
+        self.chunk(file, source, start..range.end, test);
         Ok(())
     }
 
@@ -231,6 +289,46 @@ impl Example {
             test,
         });
     }
+}
+
+/// The end of the whole lines of the last inner attribute among
+/// `attributes`, or `None` if they hold none.
+fn after_inner_attributes(attributes: &[Attribute], lines: &Lines) -> Option<usize> {
+    attributes
+        .iter()
+        .filter(|attribute| matches!(attribute.style, AttrStyle::Inner(_)))
+        .map(|attribute| {
+            lines
+                .whole_lines(attribute.to_token_stream(), String::new())
+                .range
+                .end
+        })
+        .max()
+}
+
+/// The indentation, counted in spaces and tabs, that every non-blank line of
+/// `lines` shares, or `None` if every line is blank.
+fn shared_indentation<'a>(lines: impl IntoIterator<Item = &'a str>) -> Option<usize> {
+    lines
+        .into_iter()
+        .filter(|line| !line.trim().is_empty())
+        .map(|line| {
+            line.chars()
+                .take_while(|character| matches!(character, ' ' | '\t'))
+                .count()
+        })
+        .min()
+}
+
+/// `text` with its first `indentation` characters removed from each line,
+/// which removes only spaces and tabs when `indentation` is at most the
+/// text's [`shared_indentation`]; a blank line shorter than that becomes
+/// empty.
+fn unindent(text: &str, indentation: usize) -> String {
+    text.split('\n')
+        .map(|line| line.chars().skip(indentation).collect::<String>())
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// The prose of the doc comments among `attributes`, or `None` if they hold
@@ -263,24 +361,8 @@ fn prose(attributes: &[Attribute], lines: &Lines, file: &str) -> Result<Option<S
         };
         text.push(line);
     }
-    let indentation = |line: &str| {
-        line.chars()
-            .take_while(|character| matches!(character, ' ' | '\t'))
-            .count()
-    };
-    let Some(shared) = text
-        .iter()
-        .filter(|line| !line.trim().is_empty())
-        .map(|line| indentation(line))
-        .min()
-    else {
-        return Ok(None);
-    };
-    let unindented: Vec<String> = text
-        .iter()
-        .map(|line| line.chars().skip(shared).collect())
-        .collect();
-    Ok(Some(unindented.join("\n")))
+    let text = text.join("\n");
+    Ok(shared_indentation(text.split('\n')).map(|shared| unindent(&text, shared)))
 }
 
 /// Whether `attribute` is documentation: a doc comment, or the `#[doc = ...]`
@@ -326,13 +408,14 @@ struct Declaration {
     test: bool,
 }
 
-/// The modules `file` declares with `mod name;`, in declaration order.
+/// The modules `items` declare, in declaration order.
 ///
 /// A declaration may carry doc comments and one `#[cfg(test)]`, and no other
-/// attribute.
-fn declared_modules(file: &syn::File, name: &str) -> Result<Vec<Declaration>, String> {
+/// attribute. It declares a file module (`mod name;`), or, with
+/// `#[cfg(test)]`, an inline test module (`mod name { ... }`).
+fn declared_modules(items: &[Item], name: &str) -> Result<Vec<Declaration>, String> {
     let mut modules = Vec::new();
-    for item in &file.items {
+    for item in items {
         if let Item::Mod(module) = item {
             let mut test = false;
             for attribute in module.attrs.iter().filter(|attribute| !is_doc(attribute)) {
@@ -345,9 +428,10 @@ fn declared_modules(file: &syn::File, name: &str) -> Result<Vec<Declaration>, St
                 }
                 test = true;
             }
-            if module.content.is_some() {
+            if module.content.is_some() && !test {
                 return Err(format!(
-                    "{name}: `mod {}` must be a plain declaration of a file module",
+                    "{name}: `mod {}` must declare a file module, or an inline module \
+                     declared with `#[cfg(test)]`",
                     module.ident
                 ));
             }
@@ -382,7 +466,7 @@ pub fn flatten(chunks: &[Chunk]) -> Result<Vec<Flattened>, String> {
     for chunk in chunks {
         let file = parse(&chunk.source, &chunk.file)?;
         program.modules.extend(
-            declared_modules(&file, &chunk.file)?
+            declared_modules(&file.items, &chunk.file)?
                 .into_iter()
                 .map(|module| module.name),
         );
@@ -409,15 +493,14 @@ impl Program {
     /// Every edit falls inside the chunk's range: an edit of an item stays
     /// within the item's lines, and a chunk holds whole items, and the whole
     /// lines of any inner attribute it covers.
+    ///
+    /// A chunk inside an inline module loses the indentation the module's
+    /// braces give all its lines.
     fn flatten(&mut self, chunk: &Chunk) -> Result<Flattened, String> {
         let file = parse(&chunk.source, &chunk.file)?;
         let lines = Lines::new(&chunk.source);
         let inside = |tokens: TokenStream| chunk.range.contains(&lines.range(tokens).start);
-        let items: Vec<&Item> = file
-            .items
-            .iter()
-            .filter(|item| inside(item.to_token_stream()))
-            .collect();
+        let (items, inline) = items_in(&file.items, &chunk.range, &lines);
         let mut edits = Vec::new();
         let mut test_attributes = Vec::new();
 
@@ -439,9 +522,16 @@ impl Program {
                 edits.extend(lines.blank_lines_between(above, below));
             }
         }
-        for item in items {
+        for &item in &items {
             match item {
                 Item::Mod(module) => {
+                    if module.content.is_some() {
+                        return Err(format!(
+                            "{}: `mod {}` is inline, so its items form chunks of their \
+                             own and a chunk cannot hold it",
+                            chunk.file, module.ident
+                        ));
+                    }
                     edits.push(lines.whole_lines(module.to_token_stream(), String::new()));
                 }
                 Item::Use(import) => {
@@ -518,13 +608,23 @@ impl Program {
             }
         }
 
+        if inline && items.iter().any(|item| spans_lines(item.to_token_stream())) {
+            return Err(format!(
+                "{}: a literal spanning several lines inside an inline module would \
+                 change when the tutorial removes the module's indentation",
+                chunk.file
+            ));
+        }
         let text = tidy(&apply(&chunk.source, &chunk.range, &edits));
+        let indentation = shared_indentation(text.split('\n')).unwrap_or(0);
+        let text = unindent(&text, indentation);
         let test_copy = chunk.test.then(|| {
-            tidy(&apply(
+            let copy = tidy(&apply(
                 &chunk.source,
                 &chunk.range,
                 edits.iter().chain(&test_attributes),
-            ))
+            ));
+            unindent(&copy, indentation)
         });
         Ok(Flattened { text, test_copy })
     }
@@ -591,6 +691,64 @@ impl Program {
         }
         Ok(())
     }
+}
+
+/// The items whose first token stands in `range`: items of `items`, or of
+/// the inline module among them, at any depth, whose braces enclose `range`;
+/// and whether they come from an inline module.
+fn items_in<'a>(
+    mut items: &'a [Item],
+    range: &Range<usize>,
+    lines: &Lines,
+) -> (Vec<&'a Item>, bool) {
+    let mut inline = false;
+    loop {
+        let inside: Vec<&Item> = items
+            .iter()
+            .filter(|item| range.contains(&lines.range(item.to_token_stream()).start))
+            .collect();
+        if !inside.is_empty() {
+            return (inside, inline);
+        }
+        let enclosing = items.iter().find_map(|item| match item {
+            Item::Mod(ItemMod {
+                content: Some((braces, nested)),
+                ..
+            }) if lines.offset(braces.span.open().end()) <= range.start
+                && range.end <= lines.offset(braces.span.close().end()) =>
+            {
+                Some(nested.as_slice())
+            }
+            _ => None,
+        });
+        match enclosing {
+            Some(nested) => {
+                items = nested;
+                inline = true;
+            }
+            None => return (inside, inline),
+        }
+    }
+}
+
+/// Whether any literal in `tokens`, searching groups, spans several lines.
+fn spans_lines(tokens: TokenStream) -> bool {
+    let mut pending = vec![tokens];
+    while let Some(tokens) = pending.pop() {
+        for token in tokens {
+            match token {
+                TokenTree::Literal(literal) => {
+                    let span = literal.span();
+                    if span.start().line != span.end().line {
+                        return true;
+                    }
+                }
+                TokenTree::Group(group) => pending.push(group.stream()),
+                _ => {}
+            }
+        }
+    }
+    false
 }
 
 /// Rewrite token-stream spacing (`a :: b :: { C , D }`) as source spacing
@@ -986,12 +1144,13 @@ impl<'a> Lines<'a> {
         if self.source[line_start..start].trim().is_empty()
             && self.source[end..line_end].trim().is_empty()
         {
+            let indentation = &self.source[line_start..start];
             start = line_start;
             end = line_end;
             if !replacement.is_empty() {
                 return Edit {
                     range: start..end,
-                    replacement: format!("{replacement}\n"),
+                    replacement: format!("{indentation}{replacement}\n"),
                 };
             }
         }

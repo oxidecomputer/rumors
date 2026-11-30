@@ -472,6 +472,77 @@ fn the_body_renders_prose_and_skips_empty_chunks() {
     );
 }
 
+/// An inline test module reads in place, as a file module would, and its
+/// chunks show without the indentation its braces add.
+///
+/// Its prose, the doc comment on its declaration and then its `//!`, renders
+/// where it is declared, its items form test chunks there, and flattening
+/// removes the indentation from their text and test copies alike.
+#[test]
+fn an_inline_test_module_reads_in_place_without_its_indentation() {
+    let example = read(&[(
+        "main.rs",
+        "struct A;\n\n/// Checks.\n#[cfg(test)]\nmod tests {\n    //! Inside.\n\n    use super::A;\n\n    #[test]\n    fn checks() {\n        let _ = A;\n    }\n}\n\nfn main() {}\n",
+    )]);
+    let prose = |text: &str| Part::Prose(text.to_owned());
+    assert_eq!(
+        example.parts,
+        [
+            Part::Code(0),
+            prose("Checks."),
+            prose("Inside."),
+            Part::Code(1),
+            Part::Code(2),
+        ]
+    );
+    let tests: Vec<bool> = example.chunks.iter().map(|chunk| chunk.test).collect();
+    assert_eq!(tests, [false, true, false]);
+    let check = "fn checks() {\n    let _ = A;\n}";
+    assert_eq!(
+        tutorial::flatten(&example.chunks).unwrap(),
+        [
+            untested("struct A;"),
+            Flattened {
+                text: format!("#[test]\n{check}"),
+                test_copy: Some(format!("{ALLOW_DEAD_CODE}\n{check}")),
+            },
+            untested("fn main() {}"),
+        ]
+    );
+}
+
+/// An inline module is rejected unless it is declared with `#[cfg(test)]`.
+#[test]
+fn an_inline_module_without_cfg_test_is_rejected() {
+    let dir = tempfile::tempdir().unwrap();
+    write_files(
+        dir.path(),
+        &[("main.rs", "mod inner {\n    struct A;\n}\n\nfn main() {}\n")],
+    );
+    let result = tutorial::example(dir.path());
+    assert!(matches!(result, Err(error) if error.contains("inline module")));
+}
+
+/// A literal spanning several lines inside an inline module is rejected,
+/// since removing the module's indentation would change its value, even when
+/// its continuation lines are indented less than the module.
+#[test]
+fn a_multi_line_literal_in_an_inline_module_is_rejected() {
+    for literal in ["\"one\n        two\"", "\"one\ntwo\""] {
+        let example = read(&[(
+            "main.rs",
+            &format!(
+                "#[cfg(test)]\nmod tests {{\n    #[test]\n    fn checks() {{\n        let _ = {literal};\n    }}\n}}\n\nfn main() {{}}\n"
+            ),
+        )]);
+        let result = tutorial::flatten(&example.chunks);
+        assert!(
+            matches!(&result, Err(error) if error.contains("literal")),
+            "{literal:?}"
+        );
+    }
+}
+
 /// Every fragment but the last allows dead code and ends with a hidden
 /// `main`, and the last shows its chunk with neither.
 #[test]
