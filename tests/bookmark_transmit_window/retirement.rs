@@ -191,7 +191,7 @@ proptest! {
                 tokio::join!(outgoing, pair.receiver.gossip_once(b.read, b.write))
             });
             if matches!(stage, Failure::Preamble | Failure::Reconciliation) {
-                let Retire::Recovered { peer: live, error: Error::GossipTimeout } = outcome else {
+                let Retire::Recovered { peer: live, error: Error::Timeout } = outcome else {
                     panic!("expiry before handoff must recover, stage {stage:?}: {outcome:?}");
                 };
                 assert_eq!(live.dangerously_alias_party(), identity);
@@ -200,7 +200,7 @@ proptest! {
                 assert_eq!(live.snapshot().hash(), pair.receiver.snapshot().hash());
                 assert_eq!(recorded(&pair.donor_bookmark, network), Some(identity));
             } else {
-                assert!(matches!(outcome, Retire::Retired { connection: Connection::Lost { error: Error::GossipTimeout } }));
+                assert!(matches!(outcome, Retire::Retired { connection: Connection::Lost { error: Error::Timeout } }));
                 assert!(recorded(&pair.donor_bookmark, network).is_none());
             }
             assert!(accepted.is_err(), "an incomplete donation cannot be accepted");
@@ -257,10 +257,10 @@ proptest! {
             } else { None };
             assert_eq!(recorded(&pair.donor_bookmark, network), expected_donor);
             if stage == Cancellation::AfterAbsorption {
-                assert!(matches!(outcome, Retire::Retired { connection: Connection::Lost { error: Error::GossipTimeout } }));
+                assert!(matches!(outcome, Retire::Retired { connection: Connection::Lost { error: Error::Timeout } }));
                 expected_receiver.join(identity).unwrap();
             } else {
-                let Retire::Recovered { peer: live, error: Error::GossipTimeout } = outcome else {
+                let Retire::Recovered { peer: live, error: Error::Timeout } = outcome else {
                     panic!("expiry before handoff must recover: {outcome:?}");
                 };
                 assert_eq!(live.dangerously_alias_party(), identity);

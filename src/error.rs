@@ -87,6 +87,20 @@ pub enum Mismatch {
     },
 }
 
+impl Mismatch {
+    /// Which peer should yield to the other's network, if either.
+    ///
+    /// This only applies to [`Mismatch::Network`], and forwards to [its method
+    /// of the same name](NetworkMismatch::yielding_peer).
+    pub fn yielding_peer(&self, data_loss: DataLoss) -> Option<Participant> {
+        if let Mismatch::Network(network_mismatch) = self {
+            network_mismatch.yielding_peer(data_loss)
+        } else {
+            None
+        }
+    }
+}
+
 /// The two differing networks of a gossip session which failed because these
 /// networks differed.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -186,7 +200,7 @@ pub enum Error<B: MaybeBookmark = NoBookmark> {
     ///
     /// Discard the connection and reconnect to the peer.
     #[error("gossip timeout exceeded; discard the connection and reconnect")]
-    GossipTimeout,
+    Timeout,
 
     /// The application's [`Bookmark`](crate::Bookmark) failed to load, persist,
     /// or parse.
@@ -204,7 +218,7 @@ impl<B: MaybeBookmark> Error<B> {
             Self::Transport(_) => SessionErrorKind::Transport,
             Self::Protocol(_) => SessionErrorKind::Protocol,
             Self::Mismatch(_) => SessionErrorKind::Mismatch,
-            Self::GossipTimeout => SessionErrorKind::GossipTimeout,
+            Self::Timeout => SessionErrorKind::GossipTimeout,
             Self::Bookmark(_) => SessionErrorKind::Bookmark,
         }
     }
@@ -219,7 +233,7 @@ impl<B: MaybeBookmark> fmt::Debug for Error<B> {
             Self::Transport(error) => f.debug_tuple("Transport").field(error).finish(),
             Self::Protocol(error) => f.debug_tuple("Protocol").field(error).finish(),
             Self::Mismatch(error) => f.debug_tuple("Mismatch").field(error).finish(),
-            Self::GossipTimeout => f.write_str("GossipTimeout"),
+            Self::Timeout => f.write_str("Timeout"),
             Self::Bookmark(error) => f.debug_tuple("Bookmark").field(error).finish(),
         }
     }
@@ -258,8 +272,24 @@ impl Error {
             Self::Transport(error) => Error::Transport(error),
             Self::Protocol(error) => Error::Protocol(error),
             Self::Mismatch(error) => Error::Mismatch(error),
-            Self::GossipTimeout => Error::GossipTimeout,
+            Self::Timeout => Error::Timeout,
             Self::Bookmark(never) => match never {},
+        }
+    }
+}
+
+impl<B: MaybeBookmark> Error<B> {
+    /// Which peer should yield to the other's network, if either.
+    ///
+    /// This only applies to
+    /// [`Error::Mismatch(Mismatch::Network(...))`](Mismatch::Network), and
+    /// forwards to [its method of the same
+    /// name](NetworkMismatch::yielding_peer).
+    pub fn yielding_peer(&self, data_loss: DataLoss) -> Option<Participant> {
+        if let Error::Mismatch(mismatch) = self {
+            mismatch.yielding_peer(data_loss)
+        } else {
+            None
         }
     }
 }

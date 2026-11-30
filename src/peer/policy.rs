@@ -135,7 +135,7 @@ impl<T: Send + Sync + 'static> Policy<T> {
         tokio::select! {
             biased;
             result = session => result,
-            () = deadline => Err(Error::GossipTimeout),
+            () = deadline => Err(Error::Timeout),
         }
     }
 

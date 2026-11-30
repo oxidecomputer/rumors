@@ -3,8 +3,11 @@ use std::io;
 use anyhow::Result;
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncWrite, AsyncWriteExt};
 
-use rumors::Participant;
-use rumors::error::{DataLoss, Mismatch};
+use rumors::error::DataLoss;
+use rumors::{Network, Participant};
+use tokio::time::timeout;
+
+use crate::node::seed::GOSSIP_TIMEOUT;
 
 use super::Node;
 
@@ -30,31 +33,27 @@ impl Node {
         if let Some(replica) = replica
             && let Err(error) = replica.peer.gossip(&mut read, &mut write).await
         {
-            let yielding = match &error {
-                rumors::Error::Mismatch(Mismatch::Network(mismatch)) => {
-                    mismatch.yielding_peer(DataLoss::Forbid)
-                }
-                _ => None,
-            };
-            match yielding {
+            match error.yielding_peer(DataLoss::Forbid) {
+                Some(Participant::Remote) => { /* remote yields to local */ }
+                Some(Participant::Local) => self.discard_if_empty(replica.peer.network()).await,
                 None => return Err(error.into()),
-                Some(Participant::Remote) => {}
-                Some(Participant::Local) => {
-                    let current = self.current.lock().await;
-                    let abandoning = current.borrow().as_ref().is_some_and(|held| {
-                        held.peer.network() == replica.peer.network()
-                            && held.peer.snapshot().latest().is_empty()
-                    });
-                    if abandoning {
-                        current.send_replace(None);
-                        replica.stop.cancel();
-                    }
-                }
             }
         }
 
-        write.shutdown().await?;
+        timeout(GOSSIP_TIMEOUT, write.shutdown()).await??;
         Ok(())
+    }
+
+    async fn discard_if_empty(&self, network: Network) {
+        let current = self.current.lock().await;
+        let replica = current.borrow().clone();
+        if let Some(replica) = replica
+            && replica.peer.network() == network
+            && replica.peer.snapshot().latest().is_empty()
+        {
+            current.send_replace(None);
+            replica.stop.cancel();
+        }
     }
 }
 

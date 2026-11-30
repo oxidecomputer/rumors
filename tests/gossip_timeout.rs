@@ -91,7 +91,7 @@ proptest! {
                 assert!(deadlines.dropped(0));
             } else {
                 deadlines.expire(0);
-                assert!(matches!(sessions.next().await, Some(Err(Error::GossipTimeout))));
+                assert!(matches!(sessions.next().await, Some(Err(Error::Timeout))));
                 assert!(sessions.next().await.is_none(), "expiry is terminal");
                 drop(sessions);
             }
@@ -172,7 +172,7 @@ divided_proptest! {
         deadlines.expire(0);
         assert!(matches!(
             run_to_quiescence(session).unwrap(),
-            Err(Error::GossipTimeout)
+            Err(Error::Timeout)
         ));
     }
 
@@ -227,7 +227,7 @@ divided_proptest! {
                 advance(Duration::from_millis(1)).await;
                 assert!(matches!(
                     sessions.next().await,
-                    Some(Err(Error::GossipTimeout))
+                    Some(Err(Error::Timeout))
                 ));
             });
     }
@@ -259,7 +259,7 @@ proptest! {
                 assert!(joining.as_mut().now_or_never().is_none());
                 assert_eq!(deadlines.count(), generation + 1);
                 deadlines.expire(generation);
-                let Join::Failed { builder: returned, error: Error::GossipTimeout } = joining.await else {
+                let Join::Failed { builder: returned, error: Error::Timeout } = joining.await else {
                     panic!("expiry must return the builder");
                 };
                 assert!(store.lock().unwrap().is_none(), "no post-join attachment");
@@ -280,7 +280,7 @@ proptest! {
             let mut session = Box::pin(b.gossip_once(&mut far.read, &mut far.write));
             assert!(session.as_mut().now_or_never().is_none());
             deadlines.expire(attempts + 1);
-            assert!(matches!(session.await, Err(Error::GossipTimeout)));
+            assert!(matches!(session.await, Err(Error::Timeout)));
         });
     }
 }
@@ -332,7 +332,7 @@ divided_proptest! {
             let mut session = Box::pin(a.gossip_once(&mut end.read, &mut end.write));
             assert!(session.as_mut().now_or_never().is_none());
             deadlines.expire(joined_deadlines);
-            assert!(matches!(session.await, Err(Error::GossipTimeout)));
+            assert!(matches!(session.await, Err(Error::Timeout)));
         });
     }
 }

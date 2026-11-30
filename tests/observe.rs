@@ -344,7 +344,7 @@ divided_proptest! {
 
         assert!(matches!(
             block_on(peer.gossip_once(&mut end.read, &mut end.write)),
-            Err(rumors::Error::GossipTimeout)
+            Err(rumors::Error::Timeout)
         ));
         let session = observer.take_session(SessionKind::Gossip);
         assert_eq!(

@@ -601,7 +601,7 @@ divided_proptest! {
         expire.send(()).unwrap();
         assert!(matches!(
             run_to_quiescence(left).unwrap(),
-            Err(Error::GossipTimeout)
+            Err(Error::Timeout)
         ));
         drop(right);
 

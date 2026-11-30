@@ -1188,7 +1188,7 @@ divided_proptest! {
                 }
             });
         let (peer, error) = joined;
-        assert!(matches!(error, Error::GossipTimeout), "got {error:?}");
+        assert!(matches!(error, Error::Timeout), "got {error:?}");
         assert!(
             record.0.lock().unwrap().is_some(),
             "attachment persists a record despite the lost connection"
