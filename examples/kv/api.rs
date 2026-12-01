@@ -1,5 +1,9 @@
 pub use crate::lifecycle as prev;
 
+/// ## Read operations
+
+/// ### Getting the whole table
+
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -9,18 +13,14 @@ use axum::extract::State;
 use crate::node::Node;
 use crate::table::{Key, Value};
 
-/// ## Read operations
-
-/// ### Getting the whole table
-
 pub async fn list(State(node): State<Arc<Node>>) -> Json<BTreeMap<Key, Value>> {
     Json(node.entries())
 }
 
+/// ### Reading a specific key
+
 use axum::extract;
 use axum::http::StatusCode;
-
-/// ### Reading a specific key
 
 pub async fn read(
     State(node): State<Arc<Node>>,
@@ -42,9 +42,9 @@ pub async fn update(node: &Node, updates: &[Update]) -> Result<StatusCode, (Stat
     }
 }
 
-use axum::Form;
-
 /// ### Setting the value for a key (or the values for several keys)
+
+use axum::Form;
 
 pub async fn insert(
     State(node): State<Arc<Node>>,
@@ -66,10 +66,10 @@ pub async fn remove(
     update(&node, &[Update::remove(key)]).await
 }
 
+/// ## Putting the whole API together
+
 use axum::Router;
 use axum::routing::get;
-
-/// ## Putting the whole API together
 
 pub fn router(node: Arc<Node>) -> Router {
     Router::new()

@@ -11,9 +11,9 @@ use crate::replica::Replica;
 
 #[derive(Debug)]
 pub struct Node {
-    replica: watch::Receiver<Option<Replica>>,
-    pub current: tokio::sync::Mutex<watch::Sender<Option<Replica>>>,
     bookmarks_dir: PathBuf,
+    pub current: tokio::sync::Mutex<watch::Sender<Option<Replica>>>,
+    replica: watch::Receiver<Option<Replica>>,
     pub stop: CancellationToken,
     pub tasks: TaskTracker,
 }
@@ -31,11 +31,10 @@ impl Node {
     }
 }
 
+/// ## Reading the inner replica
 use std::collections::BTreeMap;
 
 use crate::table::{Key, Value};
-
-/// ## Reading the inner replica
 
 impl Node {
     pub fn get(&self, key: &Key) -> Option<Value> {
@@ -48,12 +47,11 @@ impl Node {
     }
 }
 
+/// ## A bookmark: recovering "identity space" after a restart
 use std::fs::{self, TryLockError};
 
 use anyhow::Result;
 use rumors::{FileBookmark, TokioBlocking};
-
-/// ## A bookmark: recovering "identity space" after a restart
 
 impl Node {
     pub async fn claim_bookmark(&self) -> Result<FileBookmark<TokioBlocking>> {
@@ -70,13 +68,12 @@ impl Node {
     }
 }
 
+/// ## Creating a gossip network
 use std::time::Duration;
 
 use rumors::Peer;
 use tokio::time::sleep;
 use tracing::debug;
-
-/// ## Creating a gossip network
 
 const GOSSIP_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -106,11 +103,11 @@ impl Node {
     }
 }
 
+/// ## Joining a gossip network
 use anyhow::bail;
 use rumors::Join;
 use tokio::io::{AsyncBufRead, AsyncWrite};
 
-/// ## Joining a gossip network
 impl Node {
     pub async fn join(
         &self,
@@ -205,6 +202,9 @@ mod update_tests {
     }
 }
 
+/// ## Gossiping with other nodes
+
+/// ### Gossip, built to converge on one "winning" network
 use std::io;
 
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
@@ -212,9 +212,6 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
 use rumors::error::DataLoss;
 use rumors::{Network, Participant};
 
-/// ## Gossiping with other nodes
-
-/// ### Gossip, built to converge on one "winning" network
 impl Node {
     pub async fn gossip_over(
         &self,

@@ -251,8 +251,32 @@ conformance = []
 fs = ["dep:redb", "tokio/rt"]
 # The tutorial's walkthrough of the kv example, whose prose and code the
 # build script renders from the example's source. The example stores its
-# bookmarks with `fs`.
-tutorial = ["fs", "dep:proc-macro2", "dep:quote", "dep:syn"]
+# bookmarks with `fs`. The tutorial module imports every crate the example
+# imports, with the features the example builds with, so the prose's
+# intra-doc links resolve on the rendered page.
+tutorial = [
+    "fs",
+    "dep:proc-macro2",
+    "dep:quote",
+    "dep:syn",
+    "dep:anyhow",
+    "dep:axum",
+    "dep:clap",
+    "dep:http",
+    "dep:nutype",
+    "dep:pem",
+    "dep:rcgen",
+    "dep:rustls",
+    "dep:tempfile",
+    "dep:tokio-rustls",
+    "dep:tokio-util",
+    "dep:tracing",
+    "dep:tracing-subscriber",
+    "tokio/net",
+    "tokio/rt-multi-thread",
+    "tokio/signal",
+    "tokio/time",
+]
 
 [dependencies]
 before = { workspace = true, features = ["serde"] }
@@ -302,6 +326,21 @@ cbor-diag = { workspace = true, optional = true }
 # across platforms and Rand versions.
 proptest = { workspace = true, optional = true }
 rand_chacha = { workspace = true, optional = true }
+# The crates the kv example imports beyond this crate's own dependencies,
+# which the `tutorial` feature turns on for the tutorial module's imports.
+anyhow = { workspace = true, optional = true }
+axum = { workspace = true, optional = true, features = ["tokio", "http1", "json", "form"] }
+clap = { workspace = true, optional = true, features = ["derive"] }
+http = { workspace = true, optional = true }
+nutype = { workspace = true, optional = true }
+pem = { workspace = true, optional = true }
+rcgen = { workspace = true, optional = true }
+rustls = { workspace = true, optional = true }
+tempfile = { workspace = true, optional = true }
+tokio-rustls = { workspace = true, optional = true }
+tokio-util = { workspace = true, optional = true, features = ["rt"] }
+tracing = { workspace = true, optional = true }
+tracing-subscriber = { workspace = true, optional = true }
 
 [build-dependencies]
 # The `tutorial` feature's build script parses the kv example with `syn`, and

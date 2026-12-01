@@ -55,3 +55,12 @@ write!) below.
 //! ```
 //!
 #![doc = include_str!(concat!(env!("OUT_DIR"), "/tutorial/3.md"))]
+
+// The prose comes from the kv example, where `rumors` is a dependency whose
+// items the code imports, so its intra-doc links name `rumors` and the
+// imported items as the example does. The build script writes the example's
+// top-level imports, with `rumors` bound to this crate, so those links resolve
+// here as they do there; only rustdoc reads the links. The `tutorial` feature
+// turns on every crate the example imports for these imports to name.
+#[cfg(doc)]
+include!(concat!(env!("OUT_DIR"), "/tutorial/imports.rs"));

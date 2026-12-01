@@ -375,7 +375,10 @@ All features are off by default.
   your own test suite to make sure your storage matches what's expected of
   it.
 - `tutorial`: renders the `tutorial` module in the documentation, and
-  enables its doctests.
+  enables its doctests. It also builds every crate the tutorial's
+  application uses (`axum`, `rustls`, `tracing`, and more), so that the
+  tutorial can link to their documentation; an application using `rumors`
+  has no reason to enable it.
 
 ## Stability
 

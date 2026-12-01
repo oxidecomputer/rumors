@@ -17,7 +17,7 @@ a "flattened" view, where each code snippet can be progressively pasted into
 generated from this example's source code at build time.
 
 To read the latest version online in a single page, go to
-https://docs.rs/rumors/latest/rumors/tutorial/index.html.
+<https://docs.rs/rumors/latest/rumors/tutorial/index.html>.
 
 Alternatively, you can read the tutorial here, in the source code. Treat this
 `main.rs` as your table of contents, and read each module in order. Each module

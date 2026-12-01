@@ -13,11 +13,11 @@
 //!   renders where the module is declared, before any of the module's code.
 //!   The crate root's inner doc comment documents the example alone and never
 //!   renders, since `src/tutorial.rs` introduces the tutorial.
-//! - An item's prose is the outer doc comment on a top-level item other than
-//!   an import. It renders before the item, and before any imports directly
-//!   above it, since those belong with the code that uses them.
-//! - A navigation import's prose is its outer doc comment, and it renders
-//!   where the import stands.
+//! - An item's prose is the outer doc comment on a top-level item, an import
+//!   included. It renders where the item stands, so the page shows prose and
+//!   code in source order: an import above a documented item ends the
+//!   fragment before that item's prose, and an import that should open the
+//!   fragment after the prose carries the prose itself.
 //!
 //! The example's source reads as a sequence of pages, one per module the
 //! crate root declares, in declaration order. Each module's file opens with a
@@ -26,9 +26,10 @@
 //! editor's "go to definition" pages through the tutorial; the first module's
 //! `prev` and the last module's `next` link to `crate`, the table of contents.
 //! [`check_navigation`] holds every module the root declares to linking its
-//! neighbors, so the links follow the declarations when modules move. Prose on
-//! the closing `next` import closes a module with a paragraph after its last
-//! item, and prose on either import can stand alone in a module with no code.
+//! neighbors, so the links follow the declarations when modules move.
+//! Flattening deletes the navigation imports, so prose on the closing `next`
+//! import closes a module with a paragraph after its last item, and prose on
+//! either import can stand alone in a module with no code.
 //!
 //! Every HTML comment in the prose is a *cut*: it divides the rendered
 //! tutorial into numbered pieces, which `src/tutorial.rs` includes in order,
@@ -39,9 +40,9 @@
 //! [`check_includes`] holds `src/tutorial.rs` to including every piece once,
 //! in order, so no piece can go missing from the page.
 //!
-//! [`flatten`] rejects a doc comment anywhere else (on any other import, a field, a
-//! variant, an associated item, or an item inside a body), since its prose
-//! would interrupt one item's code. [`example`] rejects prose written as an
+//! [`flatten`] rejects a doc comment anywhere else (on a field, a variant, an
+//! associated item, or an item inside a body), since its prose would interrupt
+//! one item's code. [`example`] rejects prose written as an
 //! explicit `#[doc]` attribute, or as a block comment decorated with a column
 //! of `*`.
 //!
@@ -93,6 +94,14 @@
 //! checks them, so a test chunk's fragment also hides a copy of the chunk with
 //! each test attribute replaced by `#[allow(dead_code)]`: every test compiles
 //! against exactly the prefix it appears in.
+//!
+//! The prose names items as the example's code does, but the rendered page
+//! documents a module of the library, where neither the library's own name
+//! nor the example's imports are in scope. [`flatten`] therefore also returns
+//! the program's top-level imports from outside the example, and
+//! [`imports_module`] renders them, with the library's name bound to `crate`,
+//! for `src/tutorial.rs` to include, so each intra-doc link in the prose
+//! resolves on the page as it does in the example.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -104,8 +113,8 @@ use proc_macro2::{LineColumn, Span, TokenStream, TokenTree};
 use quote::ToTokens;
 use syn::visit::{self, Visit};
 use syn::{
-    AttrStyle, Attribute, Expr, ExprLit, ImplItem, Item, ItemFn, ItemMod, Lit, Meta, UseTree,
-    Visibility,
+    AttrStyle, Attribute, Expr, ExprLit, ImplItem, Item, ItemFn, ItemMod, ItemUse, Lit, Meta,
+    UseTree, Visibility,
 };
 
 /// The name of the chunk that holds the crate root's own items.
@@ -226,7 +235,7 @@ impl Example {
         let source = lines.source;
         let mut declarations = declared_modules(items, file)?.into_iter();
         let mut start = range.start;
-        for (index, item) in items.iter().enumerate() {
+        for item in items {
             match item {
                 Item::Mod(declaration) => {
                     let Declaration {
@@ -265,29 +274,11 @@ impl Example {
                     }
                     start = declared.end;
                 }
-                Item::Use(import)
-                    if is_navigation(file, (module == Some(file)).then_some(items), item) =>
-                {
-                    let Some(text) = prose(&import.attrs, lines, file)? else {
-                        continue;
-                    };
-                    let split = lines.boundary(lines.range(item.to_token_stream()).start);
-                    self.chunk(file, source, start..split, test);
-                    self.parts.push(Part::Prose(text));
-                    start = split;
-                }
-                Item::Use(_) => {}
                 item => {
                     let Some(text) = prose(item_attributes(item), lines, file)? else {
                         continue;
                     };
-                    let imports_above = items[..index]
-                        .iter()
-                        .rev()
-                        .take_while(|above| matches!(above, Item::Use(_)))
-                        .count();
-                    let first = &items[index - imports_above];
-                    let split = lines.boundary(lines.range(first.to_token_stream()).start);
+                    let split = lines.boundary(lines.range(item.to_token_stream()).start);
                     self.chunk(file, source, start..split, test);
                     self.parts.push(Part::Prose(text));
                     start = split;
@@ -487,24 +478,6 @@ fn link(item: &Item) -> Option<(String, String)> {
     }
 }
 
-/// Whether `item` is a navigation import of the file named `file` (as
-/// [`Chunk::file`] names it), whose top-level items are `items`, or `None`
-/// when `item` stands inside an inline module.
-///
-/// A navigation import stands in the file of a module the crate root
-/// declares: a `prev` import as its first item, or a `next` import as its
-/// last. An import of that form anywhere else is an ordinary import.
-fn is_navigation(file: &str, items: Option<&[Item]>, item: &Item) -> bool {
-    let Some(items) = items else {
-        return false;
-    };
-    let at = |end: Option<&Item>, direction: &str| {
-        end.is_some_and(|end| ptr::eq(end, item))
-            && link(item).is_some_and(|(found, _)| found == direction)
-    };
-    file != ROOT && !file.contains('/') && (at(items.first(), "prev") || at(items.last(), "next"))
-}
-
 /// Check that every module the example at `dir` declares in its crate root
 /// links its neighbors with navigation imports.
 ///
@@ -646,8 +619,29 @@ pub struct Flattened {
     pub test_copy: Option<String>,
 }
 
-/// Flatten every chunk, in the same order as `chunks`.
-pub fn flatten(chunks: &[Chunk]) -> Result<Vec<Flattened>, String> {
+/// The one-file program: its chunks, flattened, and the imports it holds.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FlatProgram {
+    /// Every chunk, flattened, in the same order as the chunks given to
+    /// [`flatten`].
+    pub chunks: Vec<Flattened>,
+    /// Every name the program imports at the top level from outside the
+    /// example, once each, in order of the name.
+    pub imports: Vec<Import>,
+}
+
+/// One name the one-file program imports from outside the example.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Import {
+    /// The imported item's path, such as `std::collections::BTreeMap`.
+    pub path: String,
+    /// The name the import binds the item to.
+    pub binding: String,
+}
+
+/// Flatten every chunk, in the same order as `chunks`, and collect the
+/// program's imports.
+pub fn flatten(chunks: &[Chunk]) -> Result<FlatProgram, String> {
     let mut program = Program::default();
     for chunk in chunks {
         let file = parse(&chunk.source, &chunk.file)?;
@@ -657,7 +651,42 @@ pub fn flatten(chunks: &[Chunk]) -> Result<Vec<Flattened>, String> {
                 .map(|module| module.name),
         );
     }
-    chunks.iter().map(|chunk| program.flatten(chunk)).collect()
+    let chunks = chunks
+        .iter()
+        .map(|chunk| program.flatten(chunk))
+        .collect::<Result<_, _>>()?;
+    let imports = program
+        .imports
+        .into_iter()
+        .map(|(binding, (path, _))| Import { path, binding })
+        .collect();
+    Ok(FlatProgram { chunks, imports })
+}
+
+/// The Rust source of the imports that give the tutorial module the names
+/// the example's code has, so the prose's intra-doc links resolve on the
+/// rendered page as they do in the example.
+///
+/// The example depends on the crate named `crate_name`, which the page
+/// documents from inside, so the source binds that name to `crate` and
+/// leaves out an import of the crate itself.
+pub fn imports_module(imports: &[Import], crate_name: &str) -> String {
+    let mut out = format!(
+        "// The kv example's top-level imports from outside it, which the tutorial\n\
+         // build script writes for `src/tutorial.rs`.\n\
+         use crate as {crate_name};\n"
+    );
+    for Import { path, binding } in imports {
+        if path == crate_name {
+            continue;
+        }
+        if path.rsplit("::").next() == Some(binding.as_str()) {
+            out.push_str(&format!("use {path};\n"));
+        } else {
+            out.push_str(&format!("use {path} as {binding};\n"));
+        }
+    }
+    out
 }
 
 /// What the one-file program has bound so far, for deduplicating imports and
@@ -724,15 +753,6 @@ impl Program {
                     if import.attrs.iter().any(is_cfg_test) {
                         return Err(cfg_test_outside_a_declaration(chunk));
                     }
-                    if import.attrs.iter().any(is_doc)
-                        && !is_navigation(&chunk.file, Some(&file.items), item)
-                    {
-                        return Err(format!(
-                            "{}: an import other than a navigation import carries no doc \
-                             comment; the prose of the item after it renders before both",
-                            chunk.file
-                        ));
-                    }
                     let replacement = self.import(chunk, &import.tree)?;
                     if chunk.test && replacement.as_deref() != Some("") {
                         return Err(format!(
@@ -742,9 +762,28 @@ impl Program {
                             chunk.file
                         ));
                     }
+                    // A deleted import takes all its attributes with it. Any
+                    // other import loses only its doc comments and
+                    // `#[rustfmt::skip]`, and a rewrite replaces just the
+                    // import after its attributes, so the rest stay on it.
+                    if replacement.as_deref() == Some("") {
+                        edits.push(lines.whole_lines(import.to_token_stream(), String::new()));
+                        continue;
+                    }
+                    edits.extend(
+                        import
+                            .attrs
+                            .iter()
+                            .filter(|attribute| is_doc(attribute) || is_rustfmt_skip(attribute))
+                            .map(|attribute| lines.attribute(attribute)),
+                    );
                     match replacement {
                         Some(replacement) => {
-                            edits.push(lines.whole_lines(import.to_token_stream(), replacement));
+                            let bare = ItemUse {
+                                attrs: Vec::new(),
+                                ..import.clone()
+                            };
+                            edits.push(lines.whole_lines(bare.to_token_stream(), replacement));
                         }
                         None if !matches!(import.vis, Visibility::Inherited) => {
                             edits.push(lines.visibility(&import.vis));
@@ -1065,31 +1104,40 @@ fn defined_name(item: &Item) -> Option<String> {
     Some(ident.to_string())
 }
 
-/// Every `#[rustfmt::skip]` among `items`, at any depth: on an item, a field,
-/// or a method, or inside a body.
+/// Every `#[rustfmt::skip]` among `items` other than imports, at any depth:
+/// on an item, a field, or a method, or inside a body.
+///
+/// Flattening deletes an import's `#[rustfmt::skip]` with the import's own
+/// edits, since deleting a whole import deletes its attributes too, and two
+/// edits must never overlap.
 fn rustfmt_skips<'ast>(items: &[&'ast Item]) -> Vec<&'ast Attribute> {
     struct Finder<'ast> {
         found: Vec<&'ast Attribute>,
     }
     impl<'ast> Visit<'ast> for Finder<'ast> {
         fn visit_attribute(&mut self, attribute: &'ast Attribute) {
-            if let Meta::Path(path) = &attribute.meta
-                && path.leading_colon.is_none()
-                && path
-                    .segments
-                    .iter()
-                    .map(|segment| segment.ident.to_string())
-                    .eq(["rustfmt", "skip"])
-            {
+            if is_rustfmt_skip(attribute) {
                 self.found.push(attribute);
             }
         }
     }
     let mut finder = Finder { found: Vec::new() };
-    for item in items {
+    for item in items.iter().filter(|item| !matches!(item, Item::Use(_))) {
         finder.visit_item(item);
     }
     finder.found
+}
+
+/// Whether `attribute` is `#[rustfmt::skip]`, which only tells rustfmt how to
+/// treat the example's source.
+fn is_rustfmt_skip(attribute: &Attribute) -> bool {
+    matches!(&attribute.meta, Meta::Path(path)
+        if path.leading_colon.is_none()
+            && path
+                .segments
+                .iter()
+                .map(|segment| segment.ident.to_string())
+                .eq(["rustfmt", "skip"]))
 }
 
 /// The attribute marking `function` as a test, if any: one whose path ends in

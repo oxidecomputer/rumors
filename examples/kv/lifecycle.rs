@@ -1,5 +1,9 @@
 pub use crate::tls as prev;
 
+/// ## A node is a server *and* a client
+
+/// ### Dialing other nodes
+
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -10,10 +14,6 @@ use tracing::warn;
 
 use crate::node::Node;
 use crate::tls::Tls;
-
-/// ## A node is a server *and* a client
-
-/// ### Dialing other nodes
 
 const RETRY_MIN: Duration = Duration::from_millis(500);
 const RETRY_MAX: Duration = Duration::from_secs(30);
@@ -42,12 +42,12 @@ impl Node {
     }
 }
 
+/// ### Serving incoming connections
+
 use std::error::Error;
 use std::net::SocketAddr;
 
 use tokio::net::{TcpListener, TcpStream};
-
-/// ### Serving incoming connections
 
 const ACCEPT_BACKOFF: Duration = Duration::from_millis(500);
 
@@ -103,11 +103,11 @@ impl Node {
     }
 }
 
-use tokio::io::AsyncWriteExt;
-
 /// ## Stopping the node
 
 /// ### Preserving "identity space" during retirement
+
+use tokio::io::AsyncWriteExt;
 
 impl Node {
     pub async fn retire(&self, tls: &Tls, peers: &[Authority]) {

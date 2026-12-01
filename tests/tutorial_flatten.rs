@@ -63,10 +63,16 @@ fn chunks(sources: &[(&str, &str)]) -> Vec<Chunk> {
         .collect()
 }
 
+/// The flattened chunks of `chunks`, or the flattener's reason for
+/// rejecting them.
+fn flatten_chunks(chunks: &[Chunk]) -> Result<Vec<Flattened>, String> {
+    tutorial::flatten(chunks).map(|program| program.chunks)
+}
+
 /// Each chunk's text after flattening `sources`, failing the test with the
 /// flattener's reason if it rejects them.
 fn flatten(sources: &[(&str, &str)]) -> Vec<String> {
-    tutorial::flatten(&chunks(sources))
+    flatten_chunks(&chunks(sources))
         .unwrap_or_else(|error| panic!("{error}"))
         .into_iter()
         .map(|chunk| chunk.text)
@@ -142,6 +148,43 @@ fn a_repeated_import_is_dropped_and_a_partial_repeat_keeps_its_new_names() {
     );
 }
 
+/// Flattening keeps an import's attributes other than doc comments and
+/// `#[rustfmt::skip]`, whether it keeps the import or rewrites it to its new
+/// names, and deletes them all along with an import it deletes as a repeat.
+///
+/// The cases cover every pairing of attribute and fate, with each attribute
+/// on its own line or on the import's line.
+#[test]
+fn an_import_keeps_its_attributes_through_any_rewrite() {
+    // Each attribute as written, and what of it the import keeps.
+    let attributes = [
+        ("/// Prose.\n", ""),
+        ("#[rustfmt::skip]\n", ""),
+        ("#[rustfmt::skip] ", ""),
+        ("#[allow(unused_imports)]\n", "#[allow(unused_imports)]\n"),
+        ("#[allow(unused_imports)] ", "#[allow(unused_imports)] "),
+    ];
+    // Each import, after a chunk that imports `std::fs::File`, and what
+    // flattening leaves of it.
+    let fates = [
+        ("use std::io::Read;", Some("use std::io::Read;")),
+        (
+            "use std::fs::{File, Metadata};",
+            Some("use std::fs::Metadata;"),
+        ),
+        ("use std::fs::File;", None),
+    ];
+    for (attribute, kept) in attributes {
+        for (import, rewritten) in fates {
+            let source = format!("{attribute}{import}\n");
+            let flattened = flatten(&[("a", "use std::fs::File;\n"), ("b", &source)]);
+            let expected =
+                rewritten.map_or(String::new(), |rewritten| format!("{kept}{rewritten}"));
+            assert_eq!(flattened[1], expected, "{source:?}");
+        }
+    }
+}
+
 /// A module imported as `self` beside a name an earlier chunk imported keeps
 /// just the module, as a plain import of it.
 #[test]
@@ -153,17 +196,54 @@ fn a_module_imported_as_self_survives_its_repeated_sibling() {
     assert_eq!(flattened[1], "use axum::extract;\n\nstruct B;");
 }
 
+/// The tutorial module imports each name the program imports at the top
+/// level from outside the example, once however many chunks import it, under
+/// the name the example binds it to, with the crate itself bound to `crate`.
+///
+/// Imports within the example, through `crate::` or `super::`, give the
+/// module nothing.
+#[test]
+fn the_tutorial_module_imports_each_outside_name_once() {
+    let program = tutorial::flatten(&chunks(&[
+        (
+            "a",
+            "use rumors::{self, Version};\nuse std::fs;\nuse tokio::io::{AsyncRead, AsyncWrite as Write};\nuse crate::b::B;\n\nstruct A;\n",
+        ),
+        (
+            "b",
+            "use std::fs::{self, File};\nuse tokio::io::AsyncRead;\nuse super::a::A;\n\nstruct B;\n",
+        ),
+    ]))
+    .unwrap_or_else(|error| panic!("{error}"));
+    let module = tutorial::imports_module(&program.imports, "rumors");
+    let imports: Vec<&str> = module
+        .lines()
+        .filter(|line| !line.starts_with("//"))
+        .collect();
+    assert_eq!(
+        imports,
+        [
+            "use crate as rumors;",
+            "use tokio::io::AsyncRead;",
+            "use std::fs::File;",
+            "use rumors::Version;",
+            "use tokio::io::AsyncWrite as Write;",
+            "use std::fs;",
+        ]
+    );
+}
+
 /// One name bound to two different things anywhere in the program is
 /// rejected, whether both are imports or one is an item.
 #[test]
 fn two_meanings_for_one_name_are_rejected() {
-    let imports = tutorial::flatten(&chunks(&[
+    let imports = flatten_chunks(&chunks(&[
         ("a", "use std::path::Path;\n"),
         ("b", "use axum::extract::Path;\n"),
     ]));
     assert!(matches!(imports, Err(error) if error.contains("`Path`")));
 
-    let item = tutorial::flatten(&chunks(&[
+    let item = flatten_chunks(&chunks(&[
         ("a", "struct Path;\n"),
         ("b", "use std::path::Path;\n"),
     ]));
@@ -181,7 +261,7 @@ fn a_path_into_the_crate_outside_an_import_is_rejected() {
         "fn f() -> shape::Shape { todo!() }",
     ] {
         let source = format!("mod shape;\n\n{body}\n");
-        let result = tutorial::flatten(&chunks(&[("a", &source), ("a/shape", "struct Shape;\n")]));
+        let result = flatten_chunks(&chunks(&[("a", &source), ("a/shape", "struct Shape;\n")]));
         assert!(
             matches!(result, Err(error) if error.contains("inside the crate")),
             "{body}"
@@ -193,7 +273,7 @@ fn a_path_into_the_crate_outside_an_import_is_rejected() {
 /// deduplicated.
 #[test]
 fn a_glob_import_is_rejected() {
-    let result = tutorial::flatten(&chunks(&[("a", "use std::io::*;\n")]));
+    let result = flatten_chunks(&chunks(&[("a", "use std::io::*;\n")]));
     assert!(matches!(result, Err(error) if error.contains("glob")));
 }
 
@@ -214,7 +294,7 @@ fn a_test_chunk_shows_its_tests_and_its_copy_replaces_each_attribute() {
             format!("{attribute}fn one() {{\n    a();\n}}\n\n{attribute}async fn two() {{}}")
         };
         let source = format!("use std::fs;\nuse super::a;\n\n{}\n", tests(attribute));
-        let flattened = tutorial::flatten(&[
+        let flattened = flatten_chunks(&[
             chunk("a", "use std::fs;\n\nfn a() {}\n", false),
             chunk("a/tests", &source, true),
         ])
@@ -239,7 +319,7 @@ fn a_test_chunk_holding_anything_but_tests_is_rejected() {
         "fn helper() {}\n\n#[test]\nfn checks() {}\n",
         "struct Fixture;\n",
     ] {
-        let result = tutorial::flatten(&[chunk("tests", source, true)]);
+        let result = flatten_chunks(&[chunk("tests", source, true)]);
         assert!(
             matches!(&result, Err(error) if error.contains("test chunk")),
             "{source:?}"
@@ -251,7 +331,7 @@ fn a_test_chunk_holding_anything_but_tests_is_rejected() {
 /// it as part of the program.
 #[test]
 fn a_test_outside_a_test_chunk_is_rejected() {
-    let result = tutorial::flatten(&chunks(&[(ROOT, "#[test]\nfn checks() {}\n")]));
+    let result = flatten_chunks(&chunks(&[(ROOT, "#[test]\nfn checks() {}\n")]));
     assert!(matches!(result, Err(error) if error.contains("`#[cfg(test)]`")));
 }
 
@@ -268,7 +348,7 @@ fn cfg_test_anywhere_but_alone_on_a_module_declaration_is_rejected() {
         "#![cfg(test)]\n\nstruct A;\n",
         "#[cfg(test)]\n#[path = \"other.rs\"]\nmod tests;\n",
     ] {
-        let result = tutorial::flatten(&chunks(&[("a", source)]));
+        let result = flatten_chunks(&chunks(&[("a", source)]));
         assert!(
             matches!(&result, Err(error) if error.contains("cfg(test)")),
             "{source:?}"
@@ -342,14 +422,17 @@ fn chunks_follow_source_order_through_module_declarations() {
     );
 }
 
-/// A module's prose renders where it is declared, and an item's prose before
-/// the item and the imports directly above it.
+/// A module's prose renders where it is declared, and an item's prose where
+/// the item stands, an import's included, so prose and code keep source
+/// order.
 ///
 /// A module's prose is its declaration's `///` and then its file's `//!`. The
 /// crate root's `//!` never renders, and flattening deletes every doc comment
-/// from the code.
+/// from the code. An import above a documented item ends the fragment before
+/// the item's prose, and a documented import opens the fragment after its
+/// prose.
 #[test]
-fn prose_renders_where_its_module_is_declared_and_before_its_item() {
+fn prose_renders_where_its_module_is_declared_and_where_its_item_stands() {
     let example = read(&[
         (
             "main.rs",
@@ -357,7 +440,7 @@ fn prose_renders_where_its_module_is_declared_and_before_its_item() {
         ),
         (
             "a.rs",
-            "//! Inside a.\n\nstruct A;\n\nuse std::io;\nuse std::fs;\n\n/// ## B\n/// in two lines\nstruct B;\n",
+            "//! Inside a.\n\nstruct A;\n\nuse std::io;\n\n/// ## B\n/// in two lines\nuse std::fs;\n\nstruct B;\n",
         ),
     ]);
     let prose = |text: &str| Part::Prose(text.to_owned());
@@ -369,11 +452,12 @@ fn prose_renders_where_its_module_is_declared_and_before_its_item() {
             Part::Code(0),
             prose("## B\nin two lines"),
             Part::Code(1),
-            prose("Main."),
             Part::Code(2),
+            prose("Main."),
+            Part::Code(3),
         ]
     );
-    let texts: Vec<String> = tutorial::flatten(&example.chunks)
+    let texts: Vec<String> = flatten_chunks(&example.chunks)
         .unwrap()
         .into_iter()
         .map(|chunk| chunk.text)
@@ -381,9 +465,10 @@ fn prose_renders_where_its_module_is_declared_and_before_its_item() {
     assert_eq!(
         texts,
         [
-            "struct A;",
-            "use std::io;\nuse std::fs;\n\nstruct B;",
-            "use std::fmt;\n\nfn main() {}",
+            "struct A;\n\nuse std::io;",
+            "use std::fs;\n\nstruct B;",
+            "use std::fmt;",
+            "fn main() {}",
         ]
     );
 }
@@ -403,20 +488,19 @@ fn prose_drops_only_the_indentation_its_lines_share() {
     );
 }
 
-/// A doc comment anywhere but on a top-level item other than an import is
-/// rejected, since its prose would interrupt an item's code: on an import, an
-/// associated item, a field, a variant, or an item inside a body.
+/// A doc comment anywhere but on a top-level item is rejected, since its
+/// prose would interrupt an item's code: on an associated item, a field, a
+/// variant, or an item inside a body.
 #[test]
-fn a_doc_comment_inside_an_item_or_on_an_import_is_rejected() {
+fn a_doc_comment_inside_an_item_is_rejected() {
     for source in [
-        "/// Prose.\nuse std::fs;\n\nfn f() {}\n",
         "struct A;\n\nimpl A {\n    /// Prose.\n    fn f() {}\n}\n",
         "struct A {\n    /// Prose.\n    x: u8,\n}\n",
         "enum E {\n    /// Prose.\n    V,\n}\n",
         "fn f() {\n    /// Prose.\n    fn g() {}\n}\n",
         "trait T {\n    /// Prose.\n    fn f();\n}\n",
     ] {
-        let result = tutorial::flatten(&chunks(&[("a", source)]));
+        let result = flatten_chunks(&chunks(&[("a", source)]));
         assert!(
             matches!(&result, Err(error) if error.contains("doc comment")),
             "{source:?}"
@@ -623,7 +707,7 @@ fn an_inline_test_module_reads_in_place_without_its_indentation() {
     assert_eq!(tests, [false, true, false]);
     let check = "fn checks() {\n    let _ = A;\n}";
     assert_eq!(
-        tutorial::flatten(&example.chunks).unwrap(),
+        flatten_chunks(&example.chunks).unwrap(),
         [
             untested("struct A;"),
             Flattened {
@@ -661,7 +745,7 @@ fn an_inline_module_reads_in_place_and_an_empty_one_renders_prose_alone() {
     let tests: Vec<bool> = example.chunks.iter().map(|chunk| chunk.test).collect();
     assert_eq!(tests, [false, false, false]);
     assert_eq!(
-        tutorial::flatten(&example.chunks).unwrap(),
+        flatten_chunks(&example.chunks).unwrap(),
         [
             untested("struct A;"),
             untested("struct B;"),
@@ -700,7 +784,7 @@ fn prose_on_a_navigation_import_renders_where_it_stands() {
             Part::Code(4),
         ]
     );
-    let texts: Vec<String> = tutorial::flatten(&example.chunks)
+    let texts: Vec<String> = flatten_chunks(&example.chunks)
         .unwrap()
         .into_iter()
         .map(|chunk| chunk.text)
@@ -709,30 +793,6 @@ fn prose_on_a_navigation_import_renders_where_it_stands() {
         texts,
         ["", "", "use std::fs;\n\nstruct B;", "", "fn main() {}"]
     );
-}
-
-/// An import of a navigation import's form out of place is an ordinary
-/// import, so a doc comment on it is rejected.
-///
-/// The cases are such an import in a module the crate root does not declare,
-/// a `prev` import anywhere but first, and a `next` import anywhere but last.
-#[test]
-fn a_doc_comment_on_a_navigation_form_out_of_place_is_rejected() {
-    for (file, source) in [
-        ("a/b", "/// Prose.\npub use crate as prev;\n\nfn f() {}\n"),
-        ("a", "fn f() {}\n\n/// Prose.\npub use crate as prev;\n"),
-        ("a", "/// Prose.\npub use crate as next;\n\nfn f() {}\n"),
-        (
-            ROOT,
-            "/// Prose.\npub use crate::a as prev;\n\nfn main() {}\n",
-        ),
-    ] {
-        let result = tutorial::flatten(&chunks(&[(file, source)]));
-        assert!(
-            matches!(&result, Err(error) if error.contains("doc comment")),
-            "{file}: {source:?}"
-        );
-    }
 }
 
 /// The navigation check passes exactly when every module the crate root
@@ -816,7 +876,7 @@ fn a_multi_line_literal_in_an_inline_module_is_rejected() {
                 "#[cfg(test)]\nmod tests {{\n    #[test]\n    fn checks() {{\n        let _ = {literal};\n    }}\n}}\n\nfn main() {{}}\n"
             ),
         )]);
-        let result = tutorial::flatten(&example.chunks);
+        let result = flatten_chunks(&example.chunks);
         assert!(
             matches!(&result, Err(error) if error.contains("literal")),
             "{literal:?}"
@@ -901,22 +961,32 @@ proptest! {
     }
 }
 
-/// One top-level item of a generated file.
+/// One top-level item of a generated file, with the lines of its doc comment
+/// if it has one.
 #[derive(Clone, Debug)]
-enum Generated {
+struct Generated {
+    /// What the item is.
+    kind: Kind,
+    /// The lines of the item's doc comment, if it has one.
+    doc: Option<Vec<String>>,
+}
+
+/// The kind of a generated item.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Kind {
     /// An import of a name no other item binds.
     Import,
-    /// A struct, with the lines of its doc comment if it has one.
-    Definition { doc: Option<Vec<String>> },
+    /// A struct.
+    Definition,
 }
 
 impl Generated {
     /// The item's code, given its position in the file, which keeps every
     /// name it binds unique.
     fn code(&self, position: usize) -> String {
-        match self {
-            Generated::Import => format!("use dep{position}::Name{position};"),
-            Generated::Definition { .. } => format!("struct S{position};"),
+        match self.kind {
+            Kind::Import => format!("use dep{position}::Name{position};"),
+            Kind::Definition => format!("struct S{position};"),
         }
     }
 }
@@ -926,13 +996,14 @@ fn doc_line() -> impl Strategy<Value = String> {
     prop_oneof![Just(String::new()), "[a-z]([a-z ]{0,8}[a-z])?"]
 }
 
-/// An item of a generated file; only a definition carries a doc comment.
+/// An item of a generated file, an import or a definition, either of which
+/// may carry a doc comment.
 fn generated_item() -> impl Strategy<Value = Generated> {
-    prop_oneof![
-        Just(Generated::Import),
-        prop::option::of(prop::collection::vec(doc_line(), 1..4))
-            .prop_map(|doc| Generated::Definition { doc }),
-    ]
+    (
+        prop_oneof![Just(Kind::Import), Just(Kind::Definition)],
+        prop::option::of(prop::collection::vec(doc_line(), 1..4)),
+    )
+        .prop_map(|(kind, doc)| Generated { kind, doc })
 }
 
 /// The source of a file holding `items`, each with its doc comment, separated
@@ -940,11 +1011,9 @@ fn generated_item() -> impl Strategy<Value = Generated> {
 fn generated_source(items: &[Generated]) -> String {
     let mut source = String::new();
     for (position, item) in items.iter().enumerate() {
-        if let Generated::Definition { doc: Some(lines) } = item {
-            for line in lines {
-                source.push_str(format!("/// {line}").trim_end());
-                source.push('\n');
-            }
+        for line in item.doc.iter().flatten() {
+            source.push_str(format!("/// {line}").trim_end());
+            source.push('\n');
         }
         source.push_str(&item.code(position));
         source.push_str("\n\n");
@@ -955,9 +1024,8 @@ fn generated_source(items: &[Generated]) -> String {
 /// The parts and flattened chunk texts a file of `items` should read as,
 /// computed from the items alone.
 ///
-/// Each definition whose doc comment has a non-blank line splits the code
-/// before itself and the imports directly above it, with its doc lines as the
-/// prose between.
+/// Each item whose doc comment has a non-blank line splits the code right
+/// before itself, with its doc lines as the prose between.
 fn expected_reading(items: &[Generated]) -> (Vec<Part>, Vec<String>) {
     let mut parts = Vec::new();
     let mut texts: Vec<String> = Vec::new();
@@ -971,7 +1039,7 @@ fn expected_reading(items: &[Generated]) -> (Vec<Part>, Vec<String>) {
             if at > 0 {
                 let both_imports = [group[at - 1], position]
                     .iter()
-                    .all(|&p| matches!(items[p], Generated::Import));
+                    .all(|&p| items[p].kind == Kind::Import);
                 text.push_str(if both_imports { "\n" } else { "\n\n" });
             }
             text.push_str(&items[position].code(position));
@@ -981,18 +1049,11 @@ fn expected_reading(items: &[Generated]) -> (Vec<Part>, Vec<String>) {
         group.clear();
     };
     for (position, item) in items.iter().enumerate() {
-        if let Generated::Definition { doc: Some(lines) } = item
+        if let Some(lines) = &item.doc
             && lines.iter().any(|line| !line.is_empty())
         {
-            let imports = group
-                .iter()
-                .rev()
-                .take_while(|&&above| matches!(items[above], Generated::Import))
-                .count();
-            let moved = group.split_off(group.len() - imports);
             flush(&mut group, &mut parts, &mut texts);
             parts.push(Part::Prose(lines.join("\n")));
-            group = moved;
         }
         group.push(position);
     }
@@ -1001,8 +1062,8 @@ fn expected_reading(items: &[Generated]) -> (Vec<Part>, Vec<String>) {
 }
 
 proptest! {
-    /// Each item's prose splits a file's code before the item and the
-    /// imports directly above it, and renders between the two chunks.
+    /// Each item's prose, an import's included, splits a file's code right
+    /// before the item, and renders between the two chunks.
     ///
     /// The prose leaves no trace in the code: the chunks, flattened, hold
     /// every item in order, with only the blank lines between consecutive
@@ -1011,12 +1072,12 @@ proptest! {
     /// A doc comment of blank lines alone carries no prose and splits
     /// nothing, though flattening still deletes it.
     #[test]
-    fn prose_splits_the_code_before_each_documented_item_and_its_imports(
+    fn prose_splits_the_code_right_before_each_documented_item(
         items in prop::collection::vec(generated_item(), 1..8),
     ) {
         let source = generated_source(&items);
         let example = read(&[("main.rs", &source)]);
-        let texts: Vec<String> = tutorial::flatten(&example.chunks)
+        let texts: Vec<String> = flatten_chunks(&example.chunks)
             .unwrap_or_else(|error| panic!("{error}"))
             .into_iter()
             .map(|chunk| chunk.text)

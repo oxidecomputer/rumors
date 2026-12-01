@@ -1,13 +1,13 @@
 pub use crate::tracing_config as prev;
 
+/**
+Okay, we're *almost* at `main()`, just one more helper function:
+*/
+
 use std::net::SocketAddr;
 
 use anyhow::{Context, Result};
 use tokio::net::TcpListener;
-
-/**
-Okay, we're *almost* at `main()`, just one more helper function:
-*/
 
 async fn listen(addr: SocketAddr) -> Result<(SocketAddr, TcpListener)> {
     let listener = TcpListener::bind(addr)
@@ -15,17 +15,6 @@ async fn listen(addr: SocketAddr) -> Result<(SocketAddr, TcpListener)> {
         .with_context(|| format!("listening on {addr}"))?;
     Ok((listener.local_addr()?, listener))
 }
-
-use std::error::Error;
-
-use clap::Parser;
-use tracing::{error, info};
-
-use crate::api::router;
-use crate::cli::Cli;
-use crate::node::Node;
-use crate::tls::{Credentials, Tls};
-use crate::tracing_config::log_to_stderr;
 
 /**
 
@@ -46,6 +35,17 @@ the top-level bits we've built so far:
 - Finally, gracefully shut down the gossip node.
 
 */
+
+use std::error::Error;
+
+use clap::Parser;
+use tracing::{error, info};
+
+use crate::api::router;
+use crate::cli::Cli;
+use crate::node::Node;
+use crate::tls::{Credentials, Tls};
+use crate::tracing_config::log_to_stderr;
 
 #[tokio::main]
 pub async fn main() -> Result<()> {

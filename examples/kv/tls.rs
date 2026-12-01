@@ -1,8 +1,8 @@
 pub use crate::node as prev;
 
-use rustls::pki_types::{CertificateDer, PrivateKeyDer};
-
 /// ## Credentials for membership in the gossip network
+
+use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 
 #[derive(Debug)]
 pub struct Credentials {
@@ -10,11 +10,11 @@ pub struct Credentials {
     pub key: PrivateKeyDer<'static>,
 }
 
+/// ### Generating a self-signed certificate
+
 use anyhow::Result;
 use rcgen::{CertificateParams, ExtendedKeyUsagePurpose, KeyPair};
 use rustls::pki_types::PrivatePkcs8KeyDer;
-
-/// ### Generating a self-signed certificate
 
 const NETWORK_NAME: &str = "kv.example.rumors.invalid";
 
@@ -36,6 +36,8 @@ impl Credentials {
     }
 }
 
+/// ### Storing credentials on disk
+
 use std::fs;
 use std::io::{ErrorKind, Write};
 use std::path::Path;
@@ -44,8 +46,6 @@ use anyhow::Context;
 use pem::Pem;
 use tempfile::NamedTempFile;
 use tracing::info;
-
-/// ### Storing credentials on disk
 
 const CREDENTIALS_FILE: &str = "credentials.pem";
 
@@ -72,9 +72,9 @@ impl Credentials {
     }
 }
 
-use rustls::pki_types::pem::PemObject;
-
 /// ### Loading credentials from disk
+
+use rustls::pki_types::pem::PemObject;
 
 impl Credentials {
     pub fn load_or_create(dir: &Path) -> Result<Self> {
@@ -94,13 +94,13 @@ impl Credentials {
     }
 }
 
+/// ## Configuring mTLS using our credentials
+
 use std::sync::Arc;
 
 use rustls::server::WebPkiClientVerifier;
 use rustls::{ClientConfig, RootCertStore, ServerConfig};
 use tokio_rustls::{TlsAcceptor, TlsConnector};
-
-/// ## Configuring mTLS using our credentials
 
 #[derive(Clone)]
 #[allow(missing_debug_implementations)]
@@ -133,6 +133,8 @@ impl Tls {
     }
 }
 
+/// ## Connecting, and accepting connections
+
 use std::time::Duration;
 
 use http::uri::Authority;
@@ -140,8 +142,6 @@ use rustls::pki_types::ServerName;
 use tokio::io::{AsyncBufRead, AsyncWrite, BufReader};
 use tokio::net::TcpStream;
 use tokio::time::timeout;
-
-/// ## Connecting, and accepting connections
 
 pub const DEFAULT_GOSSIP_PORT: u16 = 9000;
 

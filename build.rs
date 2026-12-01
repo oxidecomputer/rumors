@@ -10,6 +10,11 @@ mod tutorial;
 #[cfg(feature = "tutorial")]
 const LINE_COUNT_PATH: &str = "tutorial/line-count.txt";
 
+/// The path below `$OUT_DIR` of the example's imports, which
+/// `src/tutorial.rs` includes so that the tutorial's intra-doc links resolve.
+#[cfg(feature = "tutorial")]
+const IMPORTS_PATH: &str = "tutorial/imports.rs";
+
 fn main() {
     println!("cargo::rerun-if-changed=build.rs");
     #[cfg(feature = "tutorial")]
@@ -23,9 +28,9 @@ fn main() {
 /// `src/tutorial.rs` around it.
 ///
 /// It checks that the example's modules link their neighbors, writes the
-/// rendered tutorial's pieces and the program's line count, replacing any
-/// earlier ones, and checks that `src/tutorial.rs` includes every piece in
-/// order.
+/// rendered tutorial's pieces, the program's line count, and the program's
+/// imports for the tutorial module, replacing any earlier ones, and checks
+/// that `src/tutorial.rs` includes every piece in order.
 #[cfg(feature = "tutorial")]
 fn generate() -> Result<(), String> {
     use std::env;
@@ -46,7 +51,10 @@ fn generate() -> Result<(), String> {
 
     tutorial::check_navigation(&example_dir)?;
     let example = tutorial::example(&example_dir)?;
-    let flattened = tutorial::flatten(&example.chunks)?;
+    let tutorial::FlatProgram {
+        chunks: flattened,
+        imports,
+    } = tutorial::flatten(&example.chunks)?;
     let pieces = tutorial::render(&example.parts, &flattened)?;
     let lines = line_count(&example.chunks, &flattened).to_string();
 
@@ -62,6 +70,10 @@ fn generate() -> Result<(), String> {
     }
     let path = out.join(LINE_COUNT_PATH);
     fs::write(&path, lines).map_err(|error| format!("writing {}: {error}", path.display()))?;
+    let crate_name = var("CARGO_PKG_NAME")?.replace('-', "_");
+    let path = out.join(IMPORTS_PATH);
+    fs::write(&path, tutorial::imports_module(&imports, &crate_name))
+        .map_err(|error| format!("writing {}: {error}", path.display()))?;
 
     let tutorial = fs::read_to_string(&tutorial_source)
         .map_err(|error| format!("reading {}: {error}", tutorial_source.display()))?;

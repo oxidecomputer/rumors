@@ -275,7 +275,7 @@ use reunion::Reunion;
 ///
 /// When finished, it is preferable to [`retire`](Peer::retire) the [`Peer`]
 /// before stopping your application. Doing so recycles "identity space" and
-/// keeps the space consumed by [`Version`](crate::Version)s smaller.
+/// keeps the space consumed by [`Version`]s smaller.
 ///
 /// # Example
 ///

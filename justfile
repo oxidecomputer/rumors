@@ -232,6 +232,16 @@ docs-internal:
     ./tools/fuelscape-assets --self-test
     ./tools/fuelscape-assets target/doc-internal/doc
 
+# The tutorial's prose lives in the kv example, and `docs` checks its links
+# only as the rendered page sees them. This leg checks them as the example's
+# own files see them, so a link must resolve in both. The example's modules
+# are private, so it documents private items; documenting the example
+# documents the library too, whose links to the tutorial need every feature.
+
+# Build the kv example's rustdoc including private items, warnings denied.
+docs-example:
+    RUSTDOCFLAGS="-D warnings" cargo doc --all-features --example kv --no-deps --document-private-items --target-dir target/doc-example
+
 # The only leg that builds rumors' `doc_cfg` path and each crate's
 # `[package.metadata.docs.rs]`. cargo-docs-rs takes the features and rustdoc
 # arguments from that metadata and appends RUSTDOCFLAGS to them, so the
@@ -488,7 +498,7 @@ _gate-focused-fuel: focused-fuel
 _gate-wasm: fuzzfit fuelscape-test wasm32-pins
 _gate-fuzz: fuzz-build
 _gate-surface: surface-totality
-_gate-internal-docs: docs-internal
+_gate-internal-docs: docs-internal docs-example
 _gate-docsrs: docs-docsrs
 _gate-audit: supply-chain
 _gate-curves: budget-curves-lint
