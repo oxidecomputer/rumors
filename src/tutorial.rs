@@ -1,10 +1,8 @@
-// This module's documentation is rendered at build-time from the literate
-// `examples/kv` tutorial example.
+// The majority of this module's documentation is rendered at build-time from
+// the literate `examples/kv` tutorial example.
 
-/*!
-A practical guide: using `rumors` to build an eventually-consistent
-replicated KV store.
-*/
+//! A practical guide: using `rumors` to build an eventually-consistent
+//! replicated KV store.
 
 //!
 #![doc = include_str!(concat!(env!("OUT_DIR"), "/tutorial/0.md"))]
@@ -13,18 +11,19 @@ replicated KV store.
 //!
 
 /*!
+
 # How to read this tutorial
 
-The rest of this document is a kind of "literate Rust program": each code
-block progressively builds on the prior, so that any prefix of the tutorial
-will compile on its own, depending only on things we've already discussed.
-We'll `use` new dependencies right when we need them, in-line with the rest
-of the code.
+The rest of this document is a kind of "literate Rust program": each code block
+progressively builds on the prior, so that any prefix of the tutorial will
+compile on its own, depending only on things we've already discussed. We'll
+`use` new dependencies right when we need them, in-line with the rest of the
+code.
 
-The only exception is `fn main() {}`, which we'll unveil at the bottom of
-the tutorial, but which, in order to compile your code, you need defined
-from the get-go. So, if you want to follow along, you'll start with a
-`main.rs` which looks like this:
+The only exception is `fn main() {}`, which we'll unveil at the bottom of the
+tutorial, but which -- in order to compile your code -- you will need defined
+from the get-go. So, if you want to follow along, you'll start with a `main.rs`
+which looks like this:
 
 ```rust
 // Follow the tutorial here...
@@ -32,16 +31,17 @@ from the get-go. So, if you want to follow along, you'll start with a
 fn main() {} // <-- Replace this at the very end!
 ```
 
-When we finish building the application, your final step will be to replace
-that `main()` stub with the *actual* main function which runs the key-value
-store, using everything we've built above it.
+When we finish building the application, your final step will be to replace that
+`main()` stub with the *actual* main function which runs the key-value store,
+using everything we've built above it.
 
-You can also consult [this crate's `kv`
-example](https://github.com/oxidecomputer/rumors/tree/main/examples/kv),
-which shows the same project split into hierarchical Rust modules, rather
-than this tutorial's presentation as one flat file. The two are otherwise
-entirely identical: `cargo run --example kv` runs precisely the code you'll
-read (and write!) below.
+You can also follow the same tutorial in [this crate's `kv`
+example](https://github.com/oxidecomputer/rumors/tree/main/examples/kv), which
+presents the same project split into hierarchical Rust modules, rather than this
+tutorial's presentation as one flat file. The two are otherwise entirely
+identical: `cargo run --example kv` runs precisely the code you'll read (and
+write!) below.
+
 */
 
 //!

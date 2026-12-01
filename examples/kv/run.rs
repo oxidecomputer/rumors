@@ -73,5 +73,4 @@ pub async fn main() -> Result<()> {
     Ok(())
 }
 
-/// # What have we built?
 pub use crate::conclusion as next;

@@ -27,8 +27,6 @@ tutorial in order without returning to this index.
 
 */
 
-pub use run::main;
-
 /// # Introduction
 pub mod introduction;
 
@@ -61,6 +59,7 @@ pub mod tracing_config;
 
 /// # And finally... `main()`
 pub mod run;
+pub use run::main;
 
 /// # What have we built?
 pub mod conclusion;
