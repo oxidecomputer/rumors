@@ -76,7 +76,30 @@ impl Replica {
     }
 }
 
-/// ## Updating the replica, and keeping it up to date
+/// ## Synchronizing application state with application messages
+
+/**
+
+A `Replica` is a pair of a [`Peer`] and a `Table`, conceptually. In order for it
+to be useful, we need a way to continuously apply incoming updates from the
+[`Peer`] to the `Table`, and for us to apply updates locally to the `Table` and
+have them be broadcast as updates to other peers.
+
+To accomplish this, we will split this functionality in two:
+
+1. We will subscribe to all messages received by the [`Peer`] and reflect them
+   in the `Table`;
+
+2. We will apply updates locally *not* by directly manipulating the `Table`,
+   *but instead* by submitting them into the [`Peer`], so that they are
+   processed just as any other updates would be, by (1).
+
+By doing things this way, there is exactly one place where *all* updates are
+applied to the application state. We don't have to care whether the updates are
+locally injected or remotely received via gossip with other peers. This
+separation of concerns also ensures that each update is processed once.
+
+*/
 
 /// ### Keeping up to date with every update
 
@@ -147,12 +170,6 @@ which will only become true once `keep_updated` iterates over the batch of
 updates and applies them all to the application state. We wait for this to
 become true while also awaiting the `stop` [`CancellationToken`] so that we'll
 stop if the application is trying to shut down.
-
-By doing things this way, there is exactly one place where *all* updates are
-applied to the application state: `keep_updated`. It doesn't have to care
-whether the updates it receives are locally injected by `Replica::update`, or
-remotely received via gossip with other peers. This separation of concerns also
-ensures that each update is processed once.
 
 */
 use rumors::error::EncodeError;
