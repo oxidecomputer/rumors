@@ -148,6 +148,12 @@ updates and applies them all to the application state. We wait for this to
 become true while also awaiting the `stop` [`CancellationToken`] so that we'll
 stop if the application is trying to shut down.
 
+By doing things this way, there is exactly one place where *all* updates are
+applied to the application state: `keep_updated`. It doesn't have to care
+whether the updates it receives are locally injected by `Replica::update`, or
+remotely received via gossip with other peers. This separation of concerns also
+ensures that each update is processed once.
+
 */
 use rumors::error::EncodeError;
 
