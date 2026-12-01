@@ -1,3 +1,5 @@
+pub use crate::lifecycle as prev;
+
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -8,8 +10,9 @@ use crate::node::Node;
 use crate::table::{Key, Value};
 
 /// ## Read operations
-///
+
 /// ### Getting the whole table
+
 pub async fn list(State(node): State<Arc<Node>>) -> Json<BTreeMap<Key, Value>> {
     Json(node.entries())
 }
@@ -18,6 +21,7 @@ use axum::extract;
 use axum::http::StatusCode;
 
 /// ### Reading a specific key
+
 pub async fn read(
     State(node): State<Arc<Node>>,
     extract::Path(key): extract::Path<Key>,
@@ -30,6 +34,7 @@ pub async fn read(
 use crate::table::Update;
 
 /// ## Write operations
+
 pub async fn update(node: &Node, updates: &[Update]) -> Result<StatusCode, (StatusCode, String)> {
     match node.update(updates).await {
         Ok(()) => Ok(StatusCode::NO_CONTENT),
@@ -40,6 +45,7 @@ pub async fn update(node: &Node, updates: &[Update]) -> Result<StatusCode, (Stat
 use axum::Form;
 
 /// ### Setting the value for a key (or the values for several keys)
+
 pub async fn insert(
     State(node): State<Arc<Node>>,
     Form(pairs): Form<BTreeMap<Key, Value>>,
@@ -52,6 +58,7 @@ pub async fn insert(
 }
 
 /// ### Deleting keys
+
 pub async fn remove(
     State(node): State<Arc<Node>>,
     extract::Path(key): extract::Path<Key>,
@@ -63,6 +70,7 @@ use axum::Router;
 use axum::routing::get;
 
 /// ## Putting the whole API together
+
 pub fn router(node: Arc<Node>) -> Router {
     Router::new()
         .route("/", get(list).post(insert))
@@ -70,4 +78,4 @@ pub fn router(node: Arc<Node>) -> Router {
         .with_state(node)
 }
 
-mod __ {}
+pub use crate::cli as next;

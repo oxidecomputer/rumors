@@ -1,3 +1,5 @@
+pub use crate::cli as prev;
+
 use std::env;
 use std::io::{self, IsTerminal};
 
@@ -19,4 +21,4 @@ pub fn log_to_stderr() {
         .init();
 }
 
-mod __ {}
+pub use crate::run as next;

@@ -1,3 +1,5 @@
+pub use crate::api as prev;
+
 use std::fmt::Display;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
@@ -10,7 +12,7 @@ use crate::tls::DEFAULT_GOSSIP_PORT;
 
 const DEFAULT_HTTP_PORT: u16 = 8000;
 
-#[derive(Parser)]
+#[derive(Debug, Parser)]
 pub struct Cli {
     #[arg(long, default_value = "kv-credentials")]
     pub credentials: PathBuf,
@@ -63,4 +65,4 @@ fn parse_peer(address: &str) -> Result<Authority> {
     Ok(authority)
 }
 
-mod __ {}
+pub use crate::tracing_config as next;

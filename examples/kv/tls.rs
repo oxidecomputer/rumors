@@ -1,6 +1,10 @@
+pub use crate::node as prev;
+
 use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 
 /// ## Credentials for membership in the gossip network
+
+#[derive(Debug)]
 pub struct Credentials {
     pub cert: CertificateDer<'static>,
     pub key: PrivateKeyDer<'static>,
@@ -11,6 +15,7 @@ use rcgen::{CertificateParams, ExtendedKeyUsagePurpose, KeyPair};
 use rustls::pki_types::PrivatePkcs8KeyDer;
 
 /// ### Generating a self-signed certificate
+
 const NETWORK_NAME: &str = "kv.example.rumors.invalid";
 
 impl Credentials {
@@ -41,6 +46,7 @@ use tempfile::NamedTempFile;
 use tracing::info;
 
 /// ### Storing credentials on disk
+
 const CREDENTIALS_FILE: &str = "credentials.pem";
 
 impl Credentials {
@@ -69,6 +75,7 @@ impl Credentials {
 use rustls::pki_types::pem::PemObject;
 
 /// ### Loading credentials from disk
+
 impl Credentials {
     pub fn load_or_create(dir: &Path) -> Result<Self> {
         fn read_pem<T: PemObject>(path: &Path) -> Result<T> {
@@ -94,7 +101,9 @@ use rustls::{ClientConfig, RootCertStore, ServerConfig};
 use tokio_rustls::{TlsAcceptor, TlsConnector};
 
 /// ## Configuring mTLS using our credentials
+
 #[derive(Clone)]
+#[allow(missing_debug_implementations)]
 pub struct Tls {
     connector: TlsConnector,
     acceptor: TlsAcceptor,
@@ -133,6 +142,7 @@ use tokio::net::TcpStream;
 use tokio::time::timeout;
 
 /// ## Connecting, and accepting connections
+
 pub const DEFAULT_GOSSIP_PORT: u16 = 9000;
 
 const HANDSHAKE_DEADLINE: Duration = Duration::from_secs(10);
@@ -206,4 +216,4 @@ mod accept_tests {
     }
 }
 
-mod __ {}
+pub use crate::lifecycle as next;

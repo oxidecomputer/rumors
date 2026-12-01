@@ -8,6 +8,8 @@ replicated KV store.
 
 //!
 #![doc = include_str!(concat!(env!("OUT_DIR"), "/tutorial/0.md"))]
+#![doc = include_str!(concat!(env!("OUT_DIR"), "/tutorial/line-count.txt"))]
+#![doc = include_str!(concat!(env!("OUT_DIR"), "/tutorial/1.md"))]
 //!
 
 /*!
@@ -43,4 +45,13 @@ read (and write!) below.
 */
 
 //!
-#![doc = include_str!(concat!(env!("OUT_DIR"), "/tutorial/1.md"))]
+#![doc = include_str!(concat!(env!("OUT_DIR"), "/tutorial/2.md"))]
+//!
+// Cargo leaves a subdirectory holding a `Cargo.toml` out of a package, which
+// would drop the example from the published crate, so its manifest goes by
+// another name in the source.
+//! ```toml
+#![doc = include_str!("../examples/kv/Cargo.toml.template")]
+//! ```
+//!
+#![doc = include_str!(concat!(env!("OUT_DIR"), "/tutorial/3.md"))]

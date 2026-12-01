@@ -1,6 +1,9 @@
+pub use crate::setup as prev;
+
 use nutype::nutype;
 
 /// ## Keys and their values
+
 #[rustfmt::skip]
 #[nutype(
     validate(not_empty),
@@ -15,7 +18,7 @@ pub struct Key(String);
 )]
 pub struct Value(String);
 
-#[derive(Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Update {
     pub key: Key,
     pub value: Option<Value>,
@@ -37,7 +40,8 @@ use std::collections::BTreeMap;
 use rumors::Version;
 
 /// ## A table is a map from keys to values
-#[derive(Default)]
+
+#[derive(Debug, Default)]
 pub struct Table {
     entries: BTreeMap<Key, (Version, Option<Value>)>,
     pub applied: Version,
@@ -47,6 +51,7 @@ use std::cmp::Ordering;
 use std::collections::btree_map::Entry;
 
 /// ## Updating the table
+
 impl Table {
     pub fn update(&mut self, version: Version, update: &Update) -> Option<Version> {
         self.applied |= &version;
@@ -66,6 +71,7 @@ impl Table {
 }
 
 /// ## Reading the table
+
 impl Table {
     pub fn get(&self, key: &Key) -> Option<&Value> {
         self.entries.get(key)?.1.as_ref()
@@ -78,4 +84,4 @@ impl Table {
     }
 }
 
-mod __ {}
+pub use crate::replica as next;

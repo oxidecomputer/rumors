@@ -16,18 +16,30 @@
 //! - An item's prose is the outer doc comment on a top-level item other than
 //!   an import. It renders before the item, and before any imports directly
 //!   above it, since those belong with the code that uses them.
+//! - A navigation import's prose is its outer doc comment, and it renders
+//!   where the import stands.
 //!
-//! The prose can show what only the build computes through *markers*, HTML
-//! comments that [`render`] replaces and that every other reader of the doc
-//! comments, such as rustdoc or an editor, shows as nothing. The build script
-//! names its markers. A *cut marker*, written `<!-- cut -->` or with a note to
-//! the source's reader as `<!-- cut: note -->`, instead divides the rendered
+//! The example's source reads as a sequence of pages, one per module the
+//! crate root declares, in declaration order. Each module's file opens with a
+//! *navigation import* `pub use crate::previous as prev;` and closes with one
+//! `pub use crate::following as next;`, linking it to its neighbors, so an
+//! editor's "go to definition" pages through the tutorial; the first module's
+//! `prev` and the last module's `next` link to `crate`, the table of contents.
+//! [`check_navigation`] holds every module the root declares to linking its
+//! neighbors, so the links follow the declarations when modules move. Prose on
+//! the closing `next` import closes a module with a paragraph after its last
+//! item, and prose on either import can stand alone in a module with no code.
+//!
+//! Every HTML comment in the prose is a *cut*: it divides the rendered
 //! tutorial into numbered pieces, which `src/tutorial.rs` includes in order,
-//! so that text belonging only to the rendered page can stand between them.
+//! so that what belongs only to the rendered page can stand between them,
+//! such as text about reading the page or a value only the build computes. A
+//! cut can fall mid-sentence, and its text, which rustdoc and editors show as
+//! nothing, tells the source's reader what the rendered page holds there.
 //! [`check_includes`] holds `src/tutorial.rs` to including every piece once,
 //! in order, so no piece can go missing from the page.
 //!
-//! [`flatten`] rejects a doc comment anywhere else (on an import, a field, a
+//! [`flatten`] rejects a doc comment anywhere else (on any other import, a field, a
 //! variant, an associated item, or an item inside a body), since its prose
 //! would interrupt one item's code. [`example`] rejects prose written as an
 //! explicit `#[doc]` attribute, or as a block comment decorated with a column
@@ -38,9 +50,7 @@
 //! and their fragments show them without the indentation the module's braces
 //! add. Removing that indentation would change the value of a literal
 //! spanning several lines, so [`flatten`] rejects one inside an inline module.
-//! An inline module with no items renders its prose alone, so a doc comment
-//! on `mod __ {}` closes a module with a paragraph, where Rust would reject a
-//! doc comment documenting nothing.
+//! An inline module with no items renders its prose alone.
 //!
 //! The prose and the module declarations divide each file into *chunks*: the
 //! stretches of its text between one module declaration or prose split and
@@ -105,12 +115,6 @@ pub const ROOT: &str = "main";
 /// that its fragment hides, so that a build without `cfg(test)` keeps the tests
 /// and checks them.
 pub const ALLOW_DEAD_CODE: &str = "#[allow(dead_code)]";
-
-/// Render the example's manifest as its fragment: the template, byte for
-/// byte, in a TOML block that rustdoc does not compile.
-pub fn manifest_fragment(template: &str) -> String {
-    format!("\n```toml\n{}\n```\n", template.trim_end_matches('\n'))
-}
 
 /// The example read in teaching order: its chunks of code, and the tutorial,
 /// which interleaves prose with those chunks.
@@ -260,6 +264,17 @@ impl Example {
                         }
                     }
                     start = declared.end;
+                }
+                Item::Use(import)
+                    if is_navigation(file, (module == Some(file)).then_some(items), item) =>
+                {
+                    let Some(text) = prose(&import.attrs, lines, file)? else {
+                        continue;
+                    };
+                    let split = lines.boundary(lines.range(item.to_token_stream()).start);
+                    self.chunk(file, source, start..split, test);
+                    self.parts.push(Part::Prose(text));
+                    start = split;
                 }
                 Item::Use(_) => {}
                 item => {
@@ -448,6 +463,107 @@ fn is_doc(attribute: &Attribute) -> bool {
     matches!(&attribute.meta, Meta::NameValue(pair) if pair.path.is_ident("doc"))
 }
 
+/// The direction and target of `item` if it has the form of a navigation
+/// import, `use path as prev;` or `use path as next;`: `("prev", "crate::table")`
+/// for `pub use crate::table as prev;`.
+fn link(item: &Item) -> Option<(String, String)> {
+    let Item::Use(import) = item else {
+        return None;
+    };
+    let mut path = Vec::new();
+    let mut tree = &import.tree;
+    loop {
+        match tree {
+            UseTree::Path(segment) => {
+                path.push(segment.ident.to_string());
+                tree = &segment.tree;
+            }
+            UseTree::Rename(rename) if rename.rename == "prev" || rename.rename == "next" => {
+                path.push(rename.ident.to_string());
+                return Some((rename.rename.to_string(), path.join("::")));
+            }
+            _ => return None,
+        }
+    }
+}
+
+/// Whether `item` is a navigation import of the file named `file` (as
+/// [`Chunk::file`] names it), whose top-level items are `items`, or `None`
+/// when `item` stands inside an inline module.
+///
+/// A navigation import stands in the file of a module the crate root
+/// declares: a `prev` import as its first item, or a `next` import as its
+/// last. An import of that form anywhere else is an ordinary import.
+fn is_navigation(file: &str, items: Option<&[Item]>, item: &Item) -> bool {
+    let Some(items) = items else {
+        return false;
+    };
+    let at = |end: Option<&Item>, direction: &str| {
+        end.is_some_and(|end| ptr::eq(end, item))
+            && link(item).is_some_and(|(found, _)| found == direction)
+    };
+    file != ROOT && !file.contains('/') && (at(items.first(), "prev") || at(items.last(), "next"))
+}
+
+/// Check that every module the example at `dir` declares in its crate root
+/// links its neighbors with navigation imports.
+///
+/// A module links its neighbors when its file's first item is `pub use
+/// <previous> as prev;` and its last is `pub use <following> as next;`, where
+/// the neighbors are the modules declared just before and after it, or
+/// `crate` past either end of the declarations.
+pub fn check_navigation(dir: &Path) -> Result<(), String> {
+    let read = |name: &str| {
+        let path = dir.join(format!("{name}.rs"));
+        let source = fs::read_to_string(&path)
+            .map_err(|error| format!("reading {}: {error}", path.display()))?;
+        parse(&source, name)
+    };
+    let root = read(ROOT)?;
+    let modules: Vec<&ItemMod> = root
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Mod(module) => Some(module),
+            _ => None,
+        })
+        .collect();
+    let target = |module: Option<&&ItemMod>| {
+        module.map_or("crate".to_owned(), |module| {
+            format!("crate::{}", module.ident)
+        })
+    };
+    for (index, module) in modules.iter().enumerate() {
+        let name = module.ident.to_string();
+        if module.content.is_some() {
+            return Err(format!(
+                "{ROOT}: `mod {name}` must stand in a file of its own, which opens and \
+                 closes with navigation imports"
+            ));
+        }
+        let items = read(&name)?.items;
+        let previous = target(index.checked_sub(1).and_then(|index| modules.get(index)));
+        let following = target(modules.get(index + 1));
+        for (end, item, direction, target) in [
+            ("first", items.first(), "prev", previous),
+            ("last", items.last(), "next", following),
+        ] {
+            if item.and_then(link) != Some((direction.to_owned(), target.clone())) {
+                return Err(format!(
+                    "{name}: its {end} item must be `pub use {target} as {direction};`, \
+                     linking the module {ROOT}.rs declares {} it",
+                    if direction == "prev" {
+                        "before"
+                    } else {
+                        "after"
+                    }
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// The outer attributes of a top-level item, doc comments included.
 fn item_attributes(item: &Item) -> &[Attribute] {
     match item {
@@ -608,10 +724,12 @@ impl Program {
                     if import.attrs.iter().any(is_cfg_test) {
                         return Err(cfg_test_outside_a_declaration(chunk));
                     }
-                    if import.attrs.iter().any(is_doc) {
+                    if import.attrs.iter().any(is_doc)
+                        && !is_navigation(&chunk.file, Some(&file.items), item)
+                    {
                         return Err(format!(
-                            "{}: an import carries no doc comment; the prose of the item \
-                             after it renders before both",
+                            "{}: an import other than a navigation import carries no doc \
+                             comment; the prose of the item after it renders before both",
                             chunk.file
                         ));
                     }
@@ -1380,38 +1498,16 @@ fn hidden(line: &str) -> String {
     }
 }
 
-/// Render the tutorial: each prose part with its markers replaced, and each
-/// chunk's fragment, given `flattened`, the flattening of every chunk the
-/// parts refer to.
+/// Render the tutorial: each prose part, and each chunk's fragment, given
+/// `flattened`, the flattening of every chunk the parts refer to.
 ///
-/// Each of `markers` pairs a marker with the text that replaces it, and the
-/// prose must hold each marker exactly once. Each cut marker in the prose
-/// ends one piece of the rendered tutorial and starts the next, so the result
-/// holds one more piece than the prose holds cut markers.
+/// Each cut in the prose ends one piece of the rendered tutorial and starts
+/// the next, so the result holds one more piece than the prose holds cuts.
 ///
 /// A chunk that flattening leaves empty renders nothing, and its fragment is
 /// left out of every later fragment's hidden lines, so the last chunk with
 /// text is the one whose fragment shows the program complete.
-pub fn render(
-    parts: &[Part],
-    flattened: &[Flattened],
-    markers: &[(&str, &str)],
-) -> Result<Vec<String>, String> {
-    for (marker, _) in markers {
-        let count: usize = parts
-            .iter()
-            .map(|part| match part {
-                Part::Prose(text) => text.matches(marker).count(),
-                Part::Code(_) => 0,
-            })
-            .sum();
-        if count != 1 {
-            return Err(format!(
-                "the tutorial's prose holds `{marker}` {count} times, where it must \
-                 hold it exactly once"
-            ));
-        }
-    }
+pub fn render(parts: &[Part], flattened: &[Flattened]) -> Result<Vec<String>, String> {
     let shown: Vec<Flattened> = flattened
         .iter()
         .filter(|chunk| !chunk.text.is_empty())
@@ -1422,20 +1518,13 @@ pub fn render(
     for part in parts {
         match part {
             Part::Prose(text) => {
-                let replace = |text: &str| {
-                    markers
-                        .iter()
-                        .fold(text.to_owned(), |text, (marker, replacement)| {
-                            text.replace(marker, replacement)
-                        })
-                };
                 let mut between_cuts = split_at_cuts(text)?.into_iter();
                 let first = between_cuts.next().unwrap_or_default();
                 let current = pieces.last_mut().expect("`pieces` starts with one piece");
                 current.push('\n');
-                current.push_str(&replace(first));
+                current.push_str(first);
                 for after in between_cuts {
-                    pieces.push(replace(after));
+                    pieces.push(after.to_owned());
                 }
                 let current = pieces.last_mut().expect("`pieces` starts with one piece");
                 current.push('\n');
@@ -1455,37 +1544,28 @@ pub fn render(
     Ok(pieces)
 }
 
-/// The text that opens every cut marker, which continues with ` -->`, or
-/// with `:`, a note, and `-->`.
-pub const CUT: &str = "<!-- cut";
+/// The text that opens an HTML comment, and so every cut.
+const CUT_OPEN: &str = "<!--";
 
-/// The text that closes a cut marker.
+/// The text that closes an HTML comment, and so every cut.
 const CUT_CLOSE: &str = "-->";
 
-/// `text` divided at each of its cut markers, without the markers: one more
-/// stretch than the text holds cut markers.
-///
-/// A comment that merely starts like one, such as `<!-- cutlery -->`, is no
-/// cut marker, and a cut marker without its closing `-->` is rejected.
+/// `text` divided at each of its cuts, without the cuts: one more stretch
+/// than the text holds HTML comments. A comment without its closing `-->` is
+/// rejected.
 pub fn split_at_cuts(text: &str) -> Result<Vec<&str>, String> {
     let mut stretches = Vec::new();
     let mut rest = text;
-    loop {
-        let opening = rest.match_indices(CUT).map(|(at, _)| at).find(|&at| {
-            let after = &rest[at + CUT.len()..];
-            after.starts_with(" -->") || after.starts_with(':')
-        });
-        let Some(at) = opening else {
-            stretches.push(rest);
-            return Ok(stretches);
-        };
-        let after = &rest[at + CUT.len()..];
+    while let Some(at) = rest.find(CUT_OPEN) {
+        let after = &rest[at + CUT_OPEN.len()..];
         let close = after.find(CUT_CLOSE).ok_or_else(|| {
-            format!("the tutorial's prose opens a cut marker it never closes with `{CUT_CLOSE}`")
+            format!("the tutorial's prose opens an HTML comment it never closes with `{CUT_CLOSE}`")
         })?;
         stretches.push(&rest[..at]);
         rest = &after[close + CUT_CLOSE.len()..];
     }
+    stretches.push(rest);
+    Ok(stretches)
 }
 
 /// The directory below `$OUT_DIR` holding the rendered tutorial's pieces.

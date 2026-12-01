@@ -1,3 +1,5 @@
+pub use crate::table as prev;
+
 use rumors::{FileBookmark, Peer, TokioBlocking};
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
@@ -5,7 +7,8 @@ use tokio_util::sync::CancellationToken;
 use crate::table::{Table, Update};
 
 /// ## A replica is a table, plus a way to send updates
-#[derive(Clone)]
+
+#[derive(Debug, Clone)]
 pub struct Replica {
     pub peer: Peer<Update, FileBookmark<TokioBlocking>>,
     table: watch::Sender<Table>,
@@ -75,4 +78,4 @@ impl Replica {
     }
 }
 
-mod __ {}
+pub use crate::node as next;

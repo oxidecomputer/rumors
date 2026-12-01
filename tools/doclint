@@ -313,6 +313,11 @@ def unseparated_includes(lines):
     blank source line looks like a fix while leaving the rendering broken.
     Running off either end of the file reads as `"code"` — the doc run simply
     ends there, which separates the include from everything.
+
+    Two neighbors meet an include by design and owe no separator: an inline
+    `.txt` include, which splices text into the include's paragraph, and a
+    code fence's opening or closing line, which wraps the included file as a
+    code block (a blank line inside the fence would render inside the block).
     """
     kinds = doc_stream_kinds(lines)
 
@@ -320,13 +325,22 @@ def unseparated_includes(lines):
         index += step
         while 0 <= index < len(kinds) and kinds[index] == "invisible":
             index += step
-        return kinds[index] if 0 <= index < len(kinds) else "code"
+        return index if 0 <= index < len(kinds) else None
+
+    def joins_by_design(index):
+        stripped = lines[index].lstrip()
+        if INLINE_INCLUDE_ATTR.match(stripped):
+            return True
+        marker = doc_marker(stripped)
+        return marker is not None and doc_content(stripped, marker).lstrip(
+            " \t").startswith(("```", "~~~"))
 
     for index, kind in enumerate(kinds):
         if kind != "include":
             continue
         for side, step in (("before", -1), ("after", 1)):
-            if neighbor(index, step) == "text":
+            other = neighbor(index, step)
+            if other is not None and kinds[other] == "text" and not joins_by_design(other):
                 yield (index + 1, side)
 
 
@@ -340,6 +354,7 @@ def self_test():
     import tempfile
 
     include = '#[doc = include_str!("figure.html")]'
+    inline = '#[doc = include_str!("count.txt")]'
     separation_cases = [
         # A blank doc line on each side is the shape that renders correctly.
         (f"/// Prose.\n///\n{include}\n///\n/// More prose.", []),
@@ -372,6 +387,14 @@ def self_test():
         (f"/** One line. */\n{include}\n///", [(2, "before")]),
         (f"/// Prose.\n/* plain\n   comment */\n{include}\n///\n/// More.", [(4, "before")]),
         (f"///\n/* outer /* nested */ still */\n{include}\n///", []),
+        # A code fence wraps an include as a code block, so its opening and
+        # closing lines abut the include by design.
+        (f"///\n/// ```toml\n{include}\n/// ```\n///", []),
+        (f"//! Prose.\n//! ~~~\n{include}\n//! ~~~", []),
+        # An inline `.txt` include splices text into the includes around it
+        # mid-paragraph, but excuses no prose on their other sides.
+        (f"///\n{include}\n{inline}\n{include}\n///", []),
+        (f"/// Prose.\n{include}\n{inline}\n///", [(2, "before")]),
         # Consecutive includes are all raw content: no separator is owed.
         (f"///\n{include}\n{include}\n///", []),
         # Code on either side ends the doc run, which separates by itself.

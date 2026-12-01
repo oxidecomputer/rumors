@@ -5,22 +5,10 @@
 #[path = "build/tutorial.rs"]
 mod tutorial;
 
-/// The file holding the example's manifest. Cargo leaves a subdirectory
-/// holding a `Cargo.toml` out of a package, which would drop the example from
-/// the published crate, so the manifest goes by another name in the source.
+/// The path below `$OUT_DIR` of the one-file program's count of non-blank
+/// lines outside its tests, which `src/tutorial.rs` includes at a cut.
 #[cfg(feature = "tutorial")]
-const MANIFEST_TEMPLATE: &str = "Cargo.toml.template";
-
-/// The marker the tutorial's prose holds where the example's manifest
-/// renders, standing on a line of its own.
-#[cfg(feature = "tutorial")]
-const MANIFEST_MARKER: &str =
-    "<!-- Use Cargo.toml.template, in this directory, as your Cargo.toml. -->";
-
-/// The marker the tutorial's prose holds, mid-sentence, where the one-file
-/// program's count of non-blank lines outside its tests renders.
-#[cfg(feature = "tutorial")]
-const LINE_COUNT_MARKER: &str = "<!-- line count -->";
+const LINE_COUNT_PATH: &str = "tutorial/line-count.txt";
 
 fn main() {
     println!("cargo::rerun-if-changed=build.rs");
@@ -31,8 +19,13 @@ fn main() {
     }
 }
 
-/// Write the rendered tutorial's pieces to `$OUT_DIR`, replacing any earlier
-/// pieces, and check that `src/tutorial.rs` includes every one in order.
+/// Render the tutorial into `$OUT_DIR`, checking the example and
+/// `src/tutorial.rs` around it.
+///
+/// It checks that the example's modules link their neighbors, writes the
+/// rendered tutorial's pieces and the program's line count, replacing any
+/// earlier ones, and checks that `src/tutorial.rs` includes every piece in
+/// order.
 #[cfg(feature = "tutorial")]
 fn generate() -> Result<(), String> {
     use std::env;
@@ -51,18 +44,11 @@ fn generate() -> Result<(), String> {
         println!("cargo::rerun-if-changed={}", watched.display());
     }
 
+    tutorial::check_navigation(&example_dir)?;
     let example = tutorial::example(&example_dir)?;
     let flattened = tutorial::flatten(&example.chunks)?;
-    let template_path = example_dir.join(MANIFEST_TEMPLATE);
-    let template = fs::read_to_string(&template_path)
-        .map_err(|error| format!("reading {}: {error}", template_path.display()))?;
-    let manifest = tutorial::manifest_fragment(&template);
+    let pieces = tutorial::render(&example.parts, &flattened)?;
     let lines = line_count(&example.chunks, &flattened).to_string();
-    let pieces = tutorial::render(
-        &example.parts,
-        &flattened,
-        &[(MANIFEST_MARKER, &manifest), (LINE_COUNT_MARKER, &lines)],
-    )?;
 
     let out = PathBuf::from(var("OUT_DIR")?);
     let dir = out.join(tutorial::PIECES);
@@ -74,6 +60,8 @@ fn generate() -> Result<(), String> {
         let path = out.join(tutorial::piece_path(index));
         fs::write(&path, piece).map_err(|error| format!("writing {}: {error}", path.display()))?;
     }
+    let path = out.join(LINE_COUNT_PATH);
+    fs::write(&path, lines).map_err(|error| format!("writing {}: {error}", path.display()))?;
 
     let tutorial = fs::read_to_string(&tutorial_source)
         .map_err(|error| format!("reading {}: {error}", tutorial_source.display()))?;

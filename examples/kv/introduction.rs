@@ -1,4 +1,6 @@
-/*!
+pub use crate as prev;
+/**
+
 In this tutorial, we will start from scratch and build up a complete running
 application: a replicated key-value store using `rumors` to synchronize
 state between its nodes.
@@ -67,22 +69,34 @@ see how this works later on --- for now, let's keep playing on one machine.
 Then in a third terminal, we'll interact with the replicated store, and see
 how it works.
 
-```bash
-# We write "greeting" = "hello" to the first node...
-$ curl -d greeting=hello localhost:8000
+We write `"greeting" = "hello"` to the first node...
 
-# ...and then we can read the value of "greeting" from the second node:
+```bash
+$ curl -d greeting=hello localhost:8000
+```
+
+...and then we can read the value of "greeting" from the second node:
+
+```bash
 $ curl localhost:8001/greeting
 hello
+```
 
-# And if we delete "greeting" from the second node...
+And if we delete "greeting" from the second node...
+
+```bash
 $ curl -X DELETE localhost:8001/greeting
+```
 
-# ...then it's gone on the first node as well:
+...then it's gone on the first node as well:
+
+```bash
 $ curl -i localhost:8000/greeting
 HTTP/1.1 404 Not Found
 ```
-*/
 
-/*! <!-- cut: The rendered tutorial explains here how you can follow along by
-pasting its code snippets progressively into a single `main.rs` file. --> */
+<!-- The rendered tutorial explains here how you can follow along by pasting its
+code snippets progressively into a single `main.rs` file. -->
+
+*/
+pub use crate::setup as next;

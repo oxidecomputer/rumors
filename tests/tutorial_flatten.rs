@@ -519,83 +519,47 @@ fn the_body_renders_prose_and_skips_empty_chunks() {
         untested(""),
     ];
     assert_eq!(
-        tutorial::render(&parts, &flattened, &[]).unwrap(),
+        tutorial::render(&parts, &flattened).unwrap(),
         [
             "\nBefore.\n\n```no_run\n# #![allow(dead_code)]\nstruct A;\n# fn main() {}\n```\n\nBetween.\n\n```no_run\n# struct A;\n#\nfn main() {}\n```\n"
         ]
     );
 }
 
-/// Each marker in the prose renders as its replacement, wherever it stands in
-/// a line, and the prose must hold each marker exactly once.
-#[test]
-fn each_marker_renders_as_its_replacement_and_must_appear_once() {
-    let markers = [
-        ("<!-- count -->", "42"),
-        ("<!-- block -->", "\n```toml\nx = 1\n```\n"),
-    ];
-    let prose = |texts: &[&str]| -> Vec<Part> {
-        texts
-            .iter()
-            .map(|text| Part::Prose((*text).to_owned()))
-            .collect()
-    };
-    let rendered = tutorial::render(
-        &prose(&["In <!-- count --> lines:", "<!-- block -->"]),
-        &[],
-        &markers,
-    );
-    assert_eq!(
-        rendered.unwrap(),
-        ["\nIn 42 lines:\n\n\n```toml\nx = 1\n```\n\n"]
-    );
-    for texts in [
-        &["In <!-- count --> lines:"][..],
-        &["<!-- count --> <!-- count -->", "<!-- block -->"],
-    ] {
-        let result = tutorial::render(&prose(texts), &[], &markers);
-        assert!(
-            matches!(&result, Err(error) if error.contains("exactly once")),
-            "{texts:?}"
-        );
-    }
-}
-
-/// Each cut marker in the prose, mid-text or alone, ends one piece of the
-/// rendered tutorial and starts the next, with the code between cuts in the
-/// piece it stands in, and markers replaced on either side of a cut.
+/// Each HTML comment in the prose, mid-text or alone, is a cut: it ends one
+/// piece of the rendered tutorial and starts the next, with the code between
+/// cuts in the piece it stands in.
 #[test]
 fn each_cut_divides_the_rendered_tutorial_into_pieces() {
     let parts = [
-        Part::Prose("Before <!-- count --><!-- cut: a note -->after.".to_owned()),
+        Part::Prose("Before <!-- one -->mid<!--\ntwo\n-->after.".to_owned()),
         Part::Code(0),
-        Part::Prose("<!-- cut -->".to_owned()),
+        Part::Prose("<!---->".to_owned()),
         Part::Code(1),
     ];
     let flattened = [untested("struct A;"), untested("fn main() {}")];
-    let pieces = tutorial::render(&parts, &flattened, &[("<!-- count -->", "42")]).unwrap();
+    let pieces = tutorial::render(&parts, &flattened).unwrap();
     assert_eq!(
         pieces,
         [
-            "\nBefore 42",
+            "\nBefore ",
+            "mid",
             "after.\n\n```no_run\n# #![allow(dead_code)]\nstruct A;\n# fn main() {}\n```\n\n",
             "\n\n```no_run\n# struct A;\n#\nfn main() {}\n```\n",
         ]
     );
 }
 
-/// A cut marker is `<!-- cut -->` or `<!-- cut: note -->`, wherever it stands
-/// in the text; a comment that merely starts like one is text, and a cut
-/// marker never closed is rejected.
+/// Every HTML comment divides text, whatever it holds and wherever it stands,
+/// and a comment never closed is rejected.
 #[test]
-fn cut_markers_divide_text_and_nothing_else_does() {
+fn every_html_comment_divides_text() {
     let split = |text| tutorial::split_at_cuts(text).unwrap();
     assert_eq!(split("a<!-- cut -->b"), ["a", "b"]);
-    assert_eq!(split("a\n<!-- cut: why, here -->\nb"), ["a\n", "\nb"]);
-    assert_eq!(split("<!-- cut --><!-- cut -->"), ["", "", ""]);
-    assert_eq!(split("a<!-- cutlery -->b"), ["a<!-- cutlery -->b"]);
-    assert_eq!(split("no cut"), ["no cut"]);
-    let unclosed = tutorial::split_at_cuts("a<!-- cut: never closed");
+    assert_eq!(split("a\n<!--\na note,\nin lines\n-->\nb"), ["a\n", "\nb"]);
+    assert_eq!(split("<!----><!-- -- -->"), ["", "", ""]);
+    assert_eq!(split("no comment, -->"), ["no comment, -->"]);
+    let unclosed = tutorial::split_at_cuts("a<!-- never closed");
     assert!(matches!(unclosed, Err(error) if error.contains("never closes")));
 }
 
@@ -706,6 +670,140 @@ fn an_inline_module_reads_in_place_and_an_empty_one_renders_prose_alone() {
     );
 }
 
+/// Prose on a navigation import renders where the import stands, alone in a
+/// module with no code or closing a module after its last item, and
+/// flattening deletes the navigation imports with their prose.
+#[test]
+fn prose_on_a_navigation_import_renders_where_it_stands() {
+    let example = read(&[
+        ("main.rs", "/// # A\nmod a;\nmod b;\n\nfn main() {}\n"),
+        (
+            "a.rs",
+            "pub use crate as prev;\n/// Alone.\npub use crate::b as next;\n",
+        ),
+        (
+            "b.rs",
+            "pub use crate::a as prev;\n\nuse std::fs;\n\nstruct B;\n\n/// Closing.\npub use crate as next;\n",
+        ),
+    ]);
+    let prose = |text: &str| Part::Prose(text.to_owned());
+    assert_eq!(
+        example.parts,
+        [
+            prose("# A"),
+            Part::Code(0),
+            prose("Alone."),
+            Part::Code(1),
+            Part::Code(2),
+            prose("Closing."),
+            Part::Code(3),
+            Part::Code(4),
+        ]
+    );
+    let texts: Vec<String> = tutorial::flatten(&example.chunks)
+        .unwrap()
+        .into_iter()
+        .map(|chunk| chunk.text)
+        .collect();
+    assert_eq!(
+        texts,
+        ["", "", "use std::fs;\n\nstruct B;", "", "fn main() {}"]
+    );
+}
+
+/// An import of a navigation import's form out of place is an ordinary
+/// import, so a doc comment on it is rejected.
+///
+/// The cases are such an import in a module the crate root does not declare,
+/// a `prev` import anywhere but first, and a `next` import anywhere but last.
+#[test]
+fn a_doc_comment_on_a_navigation_form_out_of_place_is_rejected() {
+    for (file, source) in [
+        ("a/b", "/// Prose.\npub use crate as prev;\n\nfn f() {}\n"),
+        ("a", "fn f() {}\n\n/// Prose.\npub use crate as prev;\n"),
+        ("a", "/// Prose.\npub use crate as next;\n\nfn f() {}\n"),
+        (
+            ROOT,
+            "/// Prose.\npub use crate::a as prev;\n\nfn main() {}\n",
+        ),
+    ] {
+        let result = tutorial::flatten(&chunks(&[(file, source)]));
+        assert!(
+            matches!(&result, Err(error) if error.contains("doc comment")),
+            "{file}: {source:?}"
+        );
+    }
+}
+
+/// The navigation check passes exactly when every module the crate root
+/// declares links its neighbors, and a failure names the module at fault.
+///
+/// A module links its neighbors when it opens with a `prev` import of the
+/// module declared before it and closes with a `next` import of the module
+/// declared after it, with `crate` past either end of the declarations.
+///
+/// The check is exhausted over chains of up to three modules, breaking each
+/// module's links in each way: a link missing, aimed at the module itself,
+/// or standing anywhere but at its end of the file. A module declared inline
+/// is rejected, since it has no file to open and close.
+#[test]
+fn every_module_the_root_declares_must_link_its_neighbors() {
+    let target = |names: &[String], index: Option<usize>| {
+        index
+            .and_then(|index| names.get(index))
+            .map_or("crate".to_owned(), |name| format!("crate::{name}"))
+    };
+    let check = |names: &[String], broken: Option<(usize, usize)>| {
+        let dir = tempfile::tempdir().unwrap();
+        let declarations: String = names.iter().map(|name| format!("mod {name};\n")).collect();
+        let mut files = vec![(
+            "main.rs".to_owned(),
+            format!("{declarations}\nfn main() {{}}\n"),
+        )];
+        for (index, name) in names.iter().enumerate() {
+            let prev = format!("pub use {} as prev;\n", target(names, index.checked_sub(1)));
+            let next = format!("pub use {} as next;\n", target(names, Some(index + 1)));
+            let body = "\nstruct S;\n\n";
+            let itself = format!("crate::{name}");
+            let source = match broken {
+                Some((at, way)) if at == index => match way {
+                    0 => format!("{body}{next}"),
+                    1 => format!("{prev}{body}"),
+                    2 => format!("pub use {itself} as prev;\n{body}{next}"),
+                    3 => format!("{prev}{body}pub use {itself} as next;\n"),
+                    4 => format!("{body}{prev}{next}"),
+                    _ => format!("{prev}{next}{body}"),
+                },
+                _ => format!("{prev}{body}{next}"),
+            };
+            files.push((format!("{name}.rs"), source));
+        }
+        let files: Vec<(&str, &str)> = files
+            .iter()
+            .map(|(path, source)| (path.as_str(), source.as_str()))
+            .collect();
+        write_files(dir.path(), &files);
+        tutorial::check_navigation(dir.path())
+    };
+    for count in 0..=3 {
+        let names: Vec<String> = (0..count).map(|index| format!("m{index}")).collect();
+        assert_eq!(check(&names, None), Ok(()), "{count} modules");
+        for at in 0..count {
+            for way in 0..6 {
+                let result = check(&names, Some((at, way)));
+                assert!(
+                    matches!(&result, Err(error) if error.starts_with(&format!("m{at}: "))),
+                    "{count} modules, m{at} broken the {way}th way: {result:?}"
+                );
+            }
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    write_files(dir.path(), &[("main.rs", "mod m0 {}\n\nfn main() {}\n")]);
+    let result = tutorial::check_navigation(dir.path());
+    assert!(matches!(&result, Err(error) if error.contains("file of its own")));
+}
+
 /// A literal spanning several lines inside an inline module is rejected,
 /// since removing the module's indentation would change its value, even when
 /// its continuation lines are indented less than the module.
@@ -748,17 +846,6 @@ fn a_chunk_line_rustdoc_would_hide_is_rejected() {
         let result = tutorial::fragment(&[untested(line)], 0);
         assert!(result.is_err(), "{line:?}");
     }
-}
-
-/// The manifest's fragment shows the template byte for byte in a TOML block,
-/// which rustdoc renders without compiling.
-#[test]
-fn the_manifest_fragment_shows_the_template_verbatim() {
-    let template = "[package]\nname = \"kv\"\n\n[dependencies]\nrumors = \"0.1.0\"\n";
-    assert_eq!(
-        tutorial::manifest_fragment(template),
-        format!("\n```toml\n{template}```\n")
-    );
 }
 
 /// Lines a chunk may hold: anything rustdoc shows as written, which a line

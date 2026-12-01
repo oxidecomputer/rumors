@@ -1,3 +1,5 @@
+pub use crate::tracing_config as prev;
+
 use std::net::SocketAddr;
 
 use anyhow::{Context, Result};
@@ -26,6 +28,7 @@ use crate::tls::{Credentials, Tls};
 use crate::tracing_config::log_to_stderr;
 
 /**
+
 And, if you've made it this far, here we have it: a *proper* `main()`
 function, which --- if you've been following along this whole time --- you
 can paste over that stub `main() {}` at the bottom of your `main.rs`.
@@ -41,6 +44,7 @@ the top-level bits we've built so far:
 - Serve the HTTP API, waiting for Ctrl-C to gracefully shut down the API
   server;
 - Finally, gracefully shut down the gossip node.
+
 */
 
 #[tokio::main]
@@ -70,5 +74,4 @@ pub async fn main() -> Result<()> {
 }
 
 /// # What have we built?
-
-mod __ {}
+pub use crate::conclusion as next;

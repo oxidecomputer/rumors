@@ -1,3 +1,5 @@
+pub use crate::replica as prev;
+
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -7,6 +9,7 @@ use tokio_util::task::TaskTracker;
 
 use crate::replica::Replica;
 
+#[derive(Debug)]
 pub struct Node {
     replica: watch::Receiver<Option<Replica>>,
     pub current: tokio::sync::Mutex<watch::Sender<Option<Replica>>>,
@@ -33,6 +36,7 @@ use std::collections::BTreeMap;
 use crate::table::{Key, Value};
 
 /// ## Reading the inner replica
+
 impl Node {
     pub fn get(&self, key: &Key) -> Option<Value> {
         self.replica.borrow().as_ref()?.get(key)
@@ -50,6 +54,7 @@ use anyhow::Result;
 use rumors::{FileBookmark, TokioBlocking};
 
 /// ## A bookmark: recovering "identity space" after a restart
+
 impl Node {
     pub async fn claim_bookmark(&self) -> Result<FileBookmark<TokioBlocking>> {
         fs::create_dir_all(&self.bookmarks_dir)?;
@@ -72,6 +77,7 @@ use tokio::time::sleep;
 use tracing::debug;
 
 /// ## Creating a gossip network
+
 const GOSSIP_TIMEOUT: Duration = Duration::from_secs(30);
 
 impl Node {
@@ -299,4 +305,4 @@ mod gossip_over_tests {
     }
 }
 
-mod __ {}
+pub use crate::tls as next;
