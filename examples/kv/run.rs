@@ -67,13 +67,12 @@ pub async fn main() -> Result<()> {
 This function shouldn't be particularly surprising. It just puts together all
 the top-level bits we've built so far:
 
-- Install our `tracing` subscriber so that our logs print to the console;
+- Install our [`tracing`] subscriber so that our logs print to the console;
 - Parse the provided command-line options into our `Cli` struct;
 - Start listening on both the gossip and HTTP addresses specified on the CLI;
 - Load (or create) our self-signed mTLS credentials from/to disk;
 - Start the node, configured with those credentials;
-- Serve the HTTP API, waiting for Ctrl-C to gracefully shut down the API
-  server;
+- Serve the HTTP API, waiting for Ctrl-C to gracefully shut down the API server;
 - Finally, gracefully shut down the gossip node.
 
 */

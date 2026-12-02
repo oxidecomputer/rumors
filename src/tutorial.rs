@@ -55,6 +55,8 @@ write!) below.
 //! ```
 //!
 #![doc = include_str!(concat!(env!("OUT_DIR"), "/tutorial/3.md"))]
+#![doc = include_str!(concat!(env!("OUT_DIR"), "/tutorial/line-count.txt"))]
+#![doc = include_str!(concat!(env!("OUT_DIR"), "/tutorial/4.md"))]
 
 // The prose comes from the kv example, where `rumors` is a dependency whose
 // items the code imports, so its intra-doc links name `rumors` and the
