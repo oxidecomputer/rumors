@@ -11,7 +11,3 @@ module of the crate. The tutorial presents a "flattened" view, where each code
 snippet can be progressively pasted into `main.rs` to form a single, long file.
 The flattened view is generated from this example's source at build time, so
 this is the authoritative source for the tutorial.
-
-Because it is presented in detail in the running context of the `rumors`
-tutorial, this source is intentionally light on interior comments. To understand
-in more detail how it works, or how to run it, refer to the tutorial.
