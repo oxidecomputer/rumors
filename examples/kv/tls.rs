@@ -2,6 +2,28 @@ pub use crate::node as prev;
 
 /// ## Credentials for membership in the gossip network
 
+/**
+
+Up until this point, thanks to [`rumors`]'s sans-IO design, we have built our
+entire application without discussing anything about how our nodes will actually
+talk to one another. Now, in the final stretch to a full running key-value
+store, we need to get concrete about transport.
+
+The adversary model for [`rumors`] assumes that the application ensures each
+[`Peer`] is authenticated and authorized, and each authorized [`Peer`] is
+granted full control to send or redact any message. In other words, [`rumors`]
+is not Byzantine-fault-tolerant, and it's the application's responsibility to
+connect peers over authenticated (and usually, encrypted) channels.
+
+For our key-value store, we'll route gossip over TLS via TCP, with each side
+authenticating the other, i.e. mutual-TLS (mTLS). For simplicity, we will create
+a single self-signed certificate to be used by every peer in our application,
+and configure that certificate as the single trust root. This means that
+possession of that certificate and its corresponding private key acts as an
+authorization token, permitting any such peer to join the gossip network. We'll
+treat these two items collectively as a single unit:
+
+*/
 use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 
 #[derive(Debug)]
@@ -12,6 +34,15 @@ pub struct Credentials {
 
 /// ### Generating a self-signed certificate
 
+/**
+
+When generating our self-signed certificates, we need a `subject_alt_names` to
+supply. It doesn't really matter what this is, but we choose
+`kv.example.rumors.invalid`, making use of the [`.invalid`
+TLD](https://en.wikipedia.org/wiki/.invalid), which is specified to never be
+assigned in DNS.
+
+*/
 use anyhow::Result;
 use rcgen::{CertificateParams, ExtendedKeyUsagePurpose, KeyPair};
 use rustls::pki_types::PrivatePkcs8KeyDer;
@@ -38,6 +69,17 @@ impl Credentials {
 
 /// ### Storing credentials on disk
 
+/**
+
+With `Credentials` in hand, we can store them to disk in a single file, taking
+advantage of the fact that the PEM format permits multiple concatenated items to
+be present in a single file.
+
+We're careful here to write our credentials to a tempfile, and then atomically
+rename it into the correct filepath, ensuring that we never overwrite existing
+credentials, and we never can observe a torn write.
+
+*/
 use std::fs;
 use std::io::{ErrorKind, Write};
 use std::path::Path;
@@ -74,6 +116,18 @@ impl Credentials {
 
 /// ### Loading credentials from disk
 
+/**
+
+Because PEM files can contain objects of differing types, and ours contains
+exactly two of distinct types, reading back our credentials is as simple as
+reading the pem file twice: once for a certificate, and the other for a private
+key.
+
+In general, we always want to create credentials if they don't exist, so this
+function does so: if no such credentials exist, it generates them, persists
+them, and then reads them.
+
+*/
 use rustls::pki_types::pem::PemObject;
 
 impl Credentials {
@@ -96,6 +150,16 @@ impl Credentials {
 
 /// ## Configuring mTLS using our credentials
 
+/**
+
+Having figured out persistence for our credentials, now we can step up a level
+of abstraction and define a `Tls`, which bundles together a [`TlsAcceptor`] and
+a [`TlsConnector`] from [`tokio_rustls`]. Given `Credentials`, we can build one
+of these by configuring it for mandatory mTLS using the self-signed certificate
+and its corresponding private key as the sole trust root and client identity
+alike. This makes sure we will only talk to nodes who share our credentials.
+
+*/
 use std::sync::Arc;
 
 use rustls::server::WebPkiClientVerifier;
@@ -135,6 +199,13 @@ impl Tls {
 
 /// ## Connecting, and accepting connections
 
+/**
+
+Using a `Tls` thus created, we can connect to another host at a given `address`,
+returning a split [`AsyncBufRead`] and [`AsyncWrite`], perfect for setting up
+gossip.
+
+*/
 use std::time::Duration;
 
 use http::uri::Authority;
@@ -143,9 +214,31 @@ use tokio::io::{AsyncBufRead, AsyncWrite, BufReader};
 use tokio::net::TcpStream;
 use tokio::time::timeout;
 
+/**
+
+If the given address doesn't specify a port, we default to our arbitrary
+default gossip port of 9000.
+
+*/
+
 pub const DEFAULT_GOSSIP_PORT: u16 = 9000;
 
+/**
+
+We also impose a deadline for the initial TLS handshake. We've already set up a
+timeout for gossip within our [`Peer`], but this can't affect what happens
+before a connection is established. This second timeout ensures that if the peer
+stalls on the underlying TCP connection, we don't stall forever too.
+
+*/
+
 const HANDSHAKE_DEADLINE: Duration = Duration::from_secs(10);
+
+/**
+
+And then we can put it together:
+
+*/
 
 impl Tls {
     pub async fn connect(
@@ -168,6 +261,25 @@ impl Tls {
     }
 }
 
+/**
+
+Some other things to notice about the above code:
+
+- While we return an abstract `impl AsyncBufRead` and an `impl AsyncWrite`, the
+  concrete types are fixed at this point: we are in actuality creating a
+  [`TcpStream`], splitting it, and wrapping the read half in a `BufReader`.
+
+- We make sure to [`set_nodelay`](TcpStream::set_nodelay) on the [`TcpStream`],
+  which ensures that we don't get spurious latency from Nagle's algorithm.
+
+Next up, we can also accept connections. Here, we expect to be *handed* a
+[`TcpStream`] by a [`TcpListener`] that itself is calling
+[`accept`](TcpListener::accept) in a loop. Our responsibility here is merely to
+[`set_nodelay`](TcpStream::set_nodelay), handle the TLS-layer accept, split the
+stream, and wrap the read-end in a [`BufReader`]:
+
+*/
+
 impl Tls {
     pub async fn accept(
         &self,
@@ -182,6 +294,16 @@ impl Tls {
         Ok((BufReader::new(read), write))
     }
 }
+
+/**
+
+With all that put together, we can now test our authentication/authorization.
+
+In the test below, we generate two sets of credentials and try connecting
+between every pair of them, asserting that the connection is accepted only when
+the two share credentials:
+
+*/
 
 #[cfg(test)]
 mod accept_tests {
