@@ -48,7 +48,7 @@ pub mod tls;
 /// # The lifecycle of a node in terms of its transport
 pub mod lifecycle;
 
-/// # A RESTful HTTP API for each node
+/// # A RESTful HTTP API for the node
 pub mod api;
 
 /// # A command-line interface for the node

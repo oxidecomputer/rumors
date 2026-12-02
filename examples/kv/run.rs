@@ -1,9 +1,11 @@
 pub use crate::tracing_config as prev;
 
 /**
-Okay, we're *almost* at `main()`, just one more helper function:
-*/
 
+Okay, we're *almost* at `main()`, just one more helper function to bind a
+listener on a socket and return the address and the listener:
+
+*/
 use std::net::SocketAddr;
 
 use anyhow::{Context, Result};
@@ -22,20 +24,7 @@ And, if you've made it this far, here we have it: a *proper* `main()`
 function, which --- if you've been following along this whole time --- you
 can paste over that stub `main() {}` at the bottom of your `main.rs`.
 
-This function shouldn't be particularly surprising. It just puts together all
-the top-level bits we've built so far:
-
-- Install our `tracing` subscriber so that our logs print to the console;
-- Parse the provided command-line options into our `Cli` struct;
-- Start listening on both the gossip and HTTP addresses specified on the CLI;
-- Load (or create) our self-signed mTLS credentials from/to disk;
-- Start the node, configured with those credentials;
-- Serve the HTTP API, waiting for Ctrl-C to gracefully shut down the API
-  server;
-- Finally, gracefully shut down the gossip node.
-
 */
-
 use std::error::Error;
 
 use clap::Parser;
@@ -45,11 +34,11 @@ use crate::api::router;
 use crate::cli::Cli;
 use crate::node::Node;
 use crate::tls::{Credentials, Tls};
-use crate::tracing_config::log_to_stderr;
+use crate::tracing_config::trace_to_stderr;
 
 #[tokio::main]
 pub async fn main() -> Result<()> {
-    log_to_stderr();
+    trace_to_stderr();
 
     let options = Cli::parse();
 
@@ -73,4 +62,19 @@ pub async fn main() -> Result<()> {
     Ok(())
 }
 
+/**
+
+This function shouldn't be particularly surprising. It just puts together all
+the top-level bits we've built so far:
+
+- Install our `tracing` subscriber so that our logs print to the console;
+- Parse the provided command-line options into our `Cli` struct;
+- Start listening on both the gossip and HTTP addresses specified on the CLI;
+- Load (or create) our self-signed mTLS credentials from/to disk;
+- Start the node, configured with those credentials;
+- Serve the HTTP API, waiting for Ctrl-C to gracefully shut down the API
+  server;
+- Finally, gracefully shut down the gossip node.
+
+*/
 pub use crate::conclusion as next;

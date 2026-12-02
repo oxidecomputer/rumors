@@ -1,13 +1,17 @@
 pub use crate::node as prev;
 
-/// ## Credentials for membership in the gossip network
-
 /**
 
 Up until this point, thanks to [`rumors`]'s sans-IO design, we have built our
 entire application without discussing anything about how our nodes will actually
 talk to one another. Now, in the final stretch to a full running key-value
 store, we need to get concrete about transport.
+
+*/
+
+/// ## Credentials for membership in the gossip network
+
+/**
 
 The adversary model for [`rumors`] assumes that the application ensures each
 [`Peer`] is authenticated and authorized, and each authorized [`Peer`] is

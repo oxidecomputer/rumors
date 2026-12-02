@@ -1,12 +1,20 @@
 pub use crate::cli as prev;
 
+/**
+
+Throughout this tutorial, we've used [`tracing`] to issue information about what
+and how our application is doing. When we go to run the application, we set up
+`tracing` to output based on an environment-variable-configured set of filters
+with sensible defaults regarding terminal color.
+
+*/
 use std::env;
 use std::io::{self, IsTerminal};
 
 use tracing_subscriber::EnvFilter;
 use tracing_subscriber::filter::LevelFilter;
 
-pub fn log_to_stderr() {
+pub fn trace_to_stderr() {
     tracing_subscriber::fmt()
         .with_env_filter(
             EnvFilter::builder()

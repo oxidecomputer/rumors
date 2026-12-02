@@ -1,10 +1,17 @@
 pub use crate::tls as prev;
 
+/**
+
+We've now written enough of our node that we can fill in the entire rest of its
+lifecycle, from start to shutdown.
+
+*/
+
 /// ## A node is a server *and* a client
 
 /**
 
-Having set up our mTLS-authenticated transport, we can now add methods to `Node`
+Having set up our mTLS-authenticated transport, we'll now add methods to `Node`
 which *use* that transport to connect our local `Node` to remote ones over the
 network.
 
