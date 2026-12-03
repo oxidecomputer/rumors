@@ -54,8 +54,8 @@ fn parse_peer(address: &str) -> Result<Authority> {
 
 /**
 
-We'll use [`clap`] to derive one from a simple struct enumerating the available
-flags.
+With those helper functions, we can use [`clap`] to derive a CLI from a simple
+struct enumerating the available flags.
 
 */
 
