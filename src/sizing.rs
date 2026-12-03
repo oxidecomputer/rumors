@@ -96,7 +96,14 @@
 //! situations, especially as latency, mutual divergence, and the size of the
 //! set of messages increase, and as mean message size decreases.
 //!
-//! Read on to understand what happens in between these extremes.
+//! If you relax the sync memory budget, you should expect gossip to complete as
+//! quickly or more quickly than it does under a more constrained budget, modulo
+//! a 1-round-trip tolerance to account for the non-linear effects of internal
+//! scheduling. Pragmatically, you can think of gossip latency as monotonic in
+//! the permitted budget.
+//!
+//! Read on to understand what happens in between the extremes of minimal and
+//! maximal memory budgets.
 //!
 //! ## Estimating the effects of memory budget
 //!
@@ -105,7 +112,7 @@
 //! consumed in different scenarios.
 //!
 //! The simulated link leaves out loss, congestion control, and the wall-clock
-//! effect of computation time --- all of these slow down real gossip sessions
+//! effect of computation time -- all of these slow down real gossip sessions
 //! and therefore should *decrease* memory pressure relative to this worst-case
 //! simulation.
 //!
@@ -137,14 +144,12 @@
 //!
 //! | Messages per replica, % in common | 1 ms (BDP = 125 kB) | 10 ms (BDP = 1.25 MB) | 100 ms   (BDP = 12.5 MB) |
 //! |-----------------------------------|---------------------|-----------------------|--------------------------|
-//! | 100,000 messages, 0% in common    | 36.7 MiB            | 78.5 MiB              | 117.3 MiB                |
-//! | 100,000 messages, 90% in common   | 52.6 MiB            | 67.8 MiB              | 67.8 MiB                 |
-//! | 100,000 messages, 99% in common   | 41.7 MiB            | 67.8 MiB              | 67.8 MiB                 |
-//! | 1,000,000 messages, 0% in common  | 36.8 MiB            | 74.2 MiB              | 421.1 MiB                |
-//! | 1,000,000 messages, 90% in common | 36.8 MiB            | 72.9 MiB              | 422.1 MiB                |
-//! | 1,000,000 messages, 99% in common | 38.6 MiB            | 102.3 MiB             | 214.3 MiB                |
-//!
-//!
+//! | 100,000 messages, 0% in common    | 53.6 MiB            | 67.0 MiB              | 133.4 MiB                |
+//! | 100,000 messages, 90% in common   | 71.1 MiB            | 76.4 MiB              | 84.9 MiB                 |
+//! | 100,000 messages, 99% in common   | 57.0 MiB            | 71.2 MiB              | 84.9 MiB                 |
+//! | 1,000,000 messages, 0% in common  | 53.6 MiB            | 70.4 MiB              | 276.8 MiB                |
+//! | 1,000,000 messages, 90% in common | 53.6 MiB            | 77.0 MiB              | 347.1 MiB                |
+//! | 1,000,000 messages, 99% in common | 53.6 MiB            | 108.5 MiB             | 244.3 MiB                |
 //!
 //! #### What does this tell us?
 //!
@@ -164,24 +169,23 @@
 //! slowdown for a gossip session running at the *minimum budget*, relative to
 //! the speed with which it would complete if unconstrained.
 //!
-//! Slowdown is measured
-//! in "×", where "1.00 ×" means zero slowdown, and "2.00 ×" would mean "twice
-//! as slow".
+//! Slowdown is measured in "×", where "1.00 ×" means zero slowdown, and "2.00
+//! ×" would mean "twice as slow".
 //!
 //! | Messages per replica, % in common | 1 ms (BDP = 125 kB) | 10 ms (BDP = 1.25 MB) | 100 ms   (BDP = 12.5 MB) |
 //! |-----------------------------------|---------------------|-----------------------|--------------------------|
-//! | 100,000 messages, 0% in common    | 1.00 ×              | 1.97 ×                | 5.18 ×                   |
-//! | 100,000 messages, 90% in common   | 1.00 ×              | 2.40 ×                | 2.93 ×                   |
-//! | 100,000 messages, 99% in common   | 1.05 ×              | 2.27 ×                | 2.69 ×                   |
-//! | 1,000,000 messages, 0% in common  | 1.00 ×              | 1.93 ×                | 14.5 ×                   |
-//! | 1,000,000 messages, 90% in common | 1.00 ×              | 5.56 ×                | 26.7 ×                   |
-//! | 1,000,000 messages, 99% in common | 1.01 ×              | 5.41 ×                | 9.80 ×                   |
+//! | 100,000 messages, 0% in common    | 1.00 ×              | 1.27 ×                | 3.54 ×                   |
+//! | 100,000 messages, 90% in common   | 1.00 ×              | 1.65 ×                | 2.17 ×                   |
+//! | 100,000 messages, 99% in common   | 1.02 ×              | 1.49 ×                | 1.93 ×                   |
+//! | 1,000,000 messages, 0% in common  | 1.00 ×              | 1.16 ×                | 8.63 ×                   |
+//! | 1,000,000 messages, 90% in common | 1.00 ×              | 2.51 ×                | 14.2 ×                   |
+//! | 1,000,000 messages, 99% in common | 1.00 ×              | 2.60 ×                | 6.13 ×                   |
 //!
 //! #### What does this tell us?
 //!
 //! - **Near BDP = 125 kB** (i.e. 1 ms latency at 1 Gb/s), the minimum budget
 //!   will exert essentially no backpressure.
 //! - **Near 1.25 MB** (i.e. 10 ms latency at 1 Gb/s), large sets of messages
-//!   will see noticeable slowdown, especially when divergent.
+//!   will see noticeable slowdown, especially when they overlap significantly.
 //! - **Near 12.5 MB** (i.e. 100 ms latency 1 Gb/s), medium and especially large
-//!   sets of messages will see significant slowdown.
+//!   sets of messages will see significant slowdown regardless of overlap.
