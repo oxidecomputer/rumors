@@ -107,7 +107,12 @@ test-release *args:
 # The leg copies the example into a crate of its own beside this workspace,
 # takes `rumors` from this checkout, and builds offline against this
 # repository's lockfile, so the versions are the ones the repository builds
-# with. Warnings and unused dependencies fail the example's own build alone.
+# with. Offline, cargo fills any package the lockfile lacks from the local
+# registry cache, which holds whatever other projects fetched and which a
+# fresh checkout's cache lacks; so the leg then fails if the standalone build
+# resolved any package, besides the example itself, that the lockfile does not
+# hold at that version. Warnings and unused dependencies fail the example's own
+# build alone.
 # It builds the example's tests the same way, because the tutorial's
 # checkpoints are those tests, and a reader runs them with that manifest
 # rather than with this workspace's dev-dependencies; the workspace's test
@@ -130,6 +135,13 @@ kv-standalone:
             --config "patch.crates-io.rumors.path='$PWD'" \
             -- -D warnings -D unused-crate-dependencies
     done
+    packages() { awk '/^name = /{name=$3} /^version = /{print name, $3}' "$1" | tr -d '"' | sort -u; }
+    unlocked=$(comm -23 <(packages "$crate/Cargo.lock" | grep -v '^kv ') <(packages Cargo.lock))
+    if [ -n "$unlocked" ]; then
+        echo "the standalone kv build resolved packages Cargo.lock does not hold:" >&2
+        echo "$unlocked" >&2
+        exit 1
+    fi
 
 # Run the doctests (nightly), which nextest does not run.
 doctest:
