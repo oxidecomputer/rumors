@@ -11,7 +11,7 @@ control item 0 (30 bytes) / preamble /
     0,
 ])
 control item 1 (20 bytes) / network secret /
-53848_1(h'b2f7f581d6de3c06a822fd6e7e8265fb')
+53848_1(h'00000000000000000000000000000000')
 control item 2 (118 bytes) / greeting /
 24_0(<<{
     "listing": {},

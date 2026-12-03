@@ -57,6 +57,7 @@
 use std::{collections::BTreeMap, fmt::Write as _};
 
 use crate::observe::Role;
+use crate::tree::mirror::secret;
 use cbor_diag::{DataItem, IntegerWidth, Simple};
 
 use crate::tree::mirror::cbor::{
@@ -116,16 +117,21 @@ pub struct HookStream {
     pub items: Vec<Vec<u8>>,
 }
 
-/// Assert that the concatenation of `items` reproduces `wire` exactly.
+/// Assert that `items` account for every byte of `wire`, once and in order:
+/// each item reproduces its stretch of the wire exactly, except a join's secret
+/// item, which observers receive with the secret zeroed.
 ///
-/// The totality witness that licenses rendering hook items as a pin of wire
-/// bytes: every transport byte is some observed item's byte, once, in order.
-/// Panics on any mismatch, naming the first divergence.
+/// The totality check that licenses rendering hook items as a record of wire
+/// bytes. Panics on any mismatch, naming the first divergence.
 pub fn assert_items_account_for(items: &[Vec<u8>], wire: &[u8]) {
     let mut rest = wire;
     for (index, item) in items.iter().enumerate() {
+        let accounted = match secret::as_observed(rest) {
+            Some(observed) => item.as_slice() == observed,
+            None => rest.get(..item.len()) == Some(item.as_slice()),
+        };
         assert!(
-            rest.len() >= item.len() && &rest[..item.len()] == item.as_slice(),
+            accounted,
             "observed item {index} does not match the wire at offset {}",
             wire.len() - rest.len(),
         );

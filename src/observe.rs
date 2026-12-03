@@ -27,12 +27,6 @@
 //! gossip session, and blocking will stall the session. Hand bytes off to a
 //! non-blocking channel if the consumer is slow or asynchronous.
 //!
-//! **Observers might see the network's secret**: Whoever holds the secret can
-//! compute where each message sits in the replicated tree, and so can search
-//! for versions that crowd one region of the tree, making gossip slower and
-//! costlier there, at the cost of significant hashing effort. To prevent this,
-//! keep any raw session records confidential.
-//!
 //! **No inter-stream ordering is directly recorded:** Logical streams are
 //! treated as concurrent by the protocol. To recover the true on-the-wire
 //! interleaving of messages, use a per-session atomic counter shared by the
@@ -153,6 +147,10 @@ pub trait StreamObserver: Send {
     ///
     /// This method is provided exactly one CBOR item of the wire protocol, as
     /// sent or received on this handler's logical directed stream.
+    ///
+    /// One item differs from its wire bytes: when a peer joins, the item that
+    /// hands it the network's secret reaches both sides' observers with every
+    /// byte of the secret zeroed, so no observation carries the secret.
     ///
     /// This is invoked synchronously from the session's own tasks, after the
     /// item was handed whole to the write half (sent), which may still buffer

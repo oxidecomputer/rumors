@@ -114,7 +114,8 @@ as any slow `StreamObserver` would: keep slow sinks behind a channel.
   (`rumors::Peer::unordered_messages` and friends); the wire view is the
   wrong altitude for application state.
 - **To capture sessions for byte-exact replay or assertion**, implement
-  `rumors::observe::Observer` directly and keep the bytes: this adapter
-  renders for human eyes and elides by design.
+  `rumors::observe::Observer` directly and keep the bytes (the hook
+  zeroes the network secret a join carries; every other byte is the
+  wire's): this adapter renders for human eyes and elides by design.
 
 <!-- cargo-rdme end -->

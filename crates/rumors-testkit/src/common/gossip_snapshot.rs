@@ -280,8 +280,9 @@ impl StreamObserver for RecordStream {
 /// Harvest one side's [`HookCapture`], held to the transport oracle.
 ///
 /// Every observed item, control and frame alike, taken in observation order,
-/// must reproduce the pipe's sent bytes exactly. That assertion is what
-/// licenses rendering hook items as a pin of wire bytes.
+/// must reproduce the pipe's sent bytes exactly, save the secret a join's
+/// secret item carries, which observers receive zeroed. That assertion is what
+/// licenses rendering hook items as a record of wire bytes.
 fn hook_capture(recorder: &HookRecorder, transport: &PipeCapture) -> HookCapture {
     let sessions = recorder.sessions.lock().unwrap();
     assert_eq!(sessions.len(), 1, "one captured session per driver");

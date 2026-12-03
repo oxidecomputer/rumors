@@ -99,7 +99,7 @@ where
         .write_all(&*item)
         .await
         .map_err(|source| Error::transport(Phase::IdentityTransfer, Op::Write, source))?;
-    observe.control_sent(&*item);
+    observe.control_sent(&redacted());
     Ok(())
 }
 
@@ -119,7 +119,7 @@ where
         .await
         .map_err(|source| Error::transport(Phase::IdentityTransfer, Op::Read, source))?;
     let secret = decode(&item, declared)?;
-    observe.control_received(&*item);
+    observe.control_received(&redacted());
     Ok(secret)
 }
 
@@ -133,6 +133,30 @@ fn encode(secret: &NetworkSecret) -> Zeroizing<[u8; ITEM_LEN]> {
     opening.copy_from_slice(&prefix());
     body.copy_from_slice(secret.as_bytes());
     item
+}
+
+/// The secret item as observers see it: the item's opening, with every byte of
+/// the secret zeroed.
+///
+/// Observers receive each control item's bytes, and a session's observations
+/// commonly reach logs and traces, which nothing keeps as confidential as the
+/// transport. Zeroing the secret keeps it out of every observation while the
+/// item keeps its tag, width and place among the session's items.
+fn redacted() -> [u8; ITEM_LEN] {
+    let mut item = [0; ITEM_LEN];
+    item[..PREFIX_LEN].copy_from_slice(&prefix());
+    item
+}
+
+/// If `wire` opens with a secret item, that item as observers see it
+/// ([`redacted`]); otherwise `None`.
+///
+/// The oracle that holds observed items to the transport's bytes takes the
+/// observed form of the secret item from here, so it accounts for the item's
+/// every byte without repeating the secret.
+#[cfg(any(test, feature = "test-internals"))]
+pub(crate) fn as_observed(wire: &[u8]) -> Option<[u8; ITEM_LEN]> {
+    (wire.len() >= ITEM_LEN && wire.starts_with(&prefix())).then(redacted)
 }
 
 /// Decode a complete secret item, checking its secret against the declared
