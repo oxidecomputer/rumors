@@ -63,7 +63,6 @@ repository = "https://github.com/oxidecomputer/rumors"
 
 [workspace.dependencies]
 alloc-meter = { path = "crates/alloc-meter" }
-aes-gcm = { version = "0.11", default-features = false }
 anyhow = "1"
 async-stream = "0.3"
 axum = { version = "0.8.9", default-features = false }
@@ -116,9 +115,6 @@ fuzzfit-harness = { path = "crates/before/fuzzfit/harness" }
 hex = "0.4"
 hkdf = "0.13"
 hmac = "0.13"
-# HPKE (RFC 9180), rozbb/rust-hpke on RustCrypto's `p256`, `hkdf` and
-# `aes-gcm`: the join's sealed exchange.
-hpke = { version = "0.15", default-features = false }
 http = "1"
 indicatif = "0.18"
 insta = "1.49"
@@ -288,14 +284,6 @@ sha2 = { workspace = true, features = ["zeroize"] }
 hmac = { workspace = true, features = ["zeroize"] }
 sha3.workspace = true
 zeroize.workspace = true
-# The join's sealed secret: HPKE base mode with DHKEM(P-256,
-# HKDF-SHA256), HKDF-SHA256 and AES-256-GCM, drawing its keys from the
-# operating system.
-hpke = { workspace = true, features = ["nistp", "aes", "getrandom"] }
-# Not used directly: `hpke` builds `aes-gcm` without its `zeroize` feature,
-# and enabling it here makes the AES key schedule inside each HPKE
-# context clear when the context drops.
-aes-gcm = { workspace = true, features = ["zeroize"] }
 # The network secret's key schedule (`NetworkKeys`).
 hkdf.workspace = true
 itertools.workspace = true
@@ -383,9 +371,6 @@ alloc-meter.workspace = true
 # The seed-after-fork regression test forks its process, through a crate
 # rather than `unsafe` calls of its own.
 fork.workspace = true
-# The sealed exchange's tests seal and open through `hpke` directly, as an
-# oracle for the documented bindings, with its allocating API.
-hpke = { workspace = true, features = ["alloc"] }
 # The TLS record suite runs sessions over TLS 1.3 to check that the
 # default write batch fits each record in one TCP segment. The kv example
 # generates its self-signed network credentials.

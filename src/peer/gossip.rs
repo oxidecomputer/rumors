@@ -232,7 +232,7 @@ impl From<()> for Gossip {
 /// What a joiner holds once its whole party has arrived: everything it needs to
 /// become a peer, whether or not the completion exchange that follows succeeds.
 struct Received {
-    /// The network's keys, derived from the provider's sealed secret item.
+    /// The network's keys, derived from the provider's secret item.
     keys: Arc<NetworkKeys>,
     /// The donated identity.
     party: Party,
@@ -344,16 +344,11 @@ impl<T: Send + Sync + 'static> Replica<T, NoBookmark> {
     ) -> BoxFuture<'a, Result<(), Error>> {
         Box::pin(async move {
             // Establish the protocol version and the provider's network
-            // before interpreting the rest of the session. Our ephemeral key
-            // travels right after our preamble, before we know whether the
-            // counterparty provides, so the exchange that seals the
-            // network's secret for us costs no round trip.
-            let joining = secret::Joining::new();
+            // before interpreting the rest of the session.
             let mut staged = preamble::Staged::new();
             let counterparty = preamble::preamble(
                 Network::JOINING,
                 Intent::Remain,
-                &joining.item(),
                 &mut staged,
                 read,
                 write,
@@ -362,18 +357,13 @@ impl<T: Send + Sync + 'static> Replica<T, NoBookmark> {
             .await
             .map_err(Error::from)?;
 
-            // A provider sends its network's secret next, sealed for our
-            // key, ahead of its greeting, so that this side can place the
-            // leaves it supplies. Another joining peer has no secret
-            // and supplies nothing; its key item, sent as ours was, is read
-            // and discarded.
+            // A provider sends its network's secret next, ahead of its
+            // greeting, so that this side can place the leaves it supplies.
+            // Another joining peer has no secret and supplies nothing.
             let (received_keys, remote_role) = match counterparty {
-                Counterparty::Joining(item) => {
-                    secret::decode_key(&item)?;
-                    (None, RemoteRole::Joining)
-                }
+                Counterparty::Joining => (None, RemoteRole::Joining),
                 Counterparty::Established { network, .. } => {
-                    let secret = joining.receive(&mut *read, network, &observe).await?;
+                    let secret = secret::receive(&mut *read, network, &observe).await?;
                     (
                         Some(Arc::new(NetworkKeys::new(secret))),
                         RemoteRole::Providing,
@@ -578,7 +568,7 @@ impl<T: Send + Sync + 'static, B: MaybeBookmark> Replica<T, B> {
         let codec = self.codec;
         // Check protocol and network compatibility before reconciliation.
         let counterparty =
-            preamble::preamble(self.network(), intent, &[], staged, read, write, &observe)
+            preamble::preamble(self.network(), intent, staged, read, write, &observe)
                 .await
                 .map_err(|error| Error::from(error).widen())?;
         let peer_joining = counterparty.joining();
@@ -598,11 +588,9 @@ impl<T: Send + Sync + 'static, B: MaybeBookmark> Replica<T, B> {
 
         // A joining counterparty needs the network's secret before the
         // first supply arrives, to place each leaf it receives, and leaves
-        // the session holding it. Its key item followed its preamble; seal
-        // the secret for that key, ahead of the greeting.
-        if let Counterparty::Joining(item) = &counterparty {
-            let joiner = secret::decode_key(item).map_err(Error::widen)?;
-            secret::send(self.keys.secret(), &joiner, self.network(), write, &observe)
+        // the session holding it; send it ahead of the greeting.
+        if counterparty.joining() {
+            secret::send(self.keys.secret(), write, &observe)
                 .await
                 .map_err(Error::widen)?;
         }
@@ -664,7 +652,7 @@ impl<T: Send + Sync + 'static, B: MaybeBookmark> Replica<T, B> {
             stats: stats.clone(),
             observe: observe.clone(),
             remote_role: match counterparty {
-                Counterparty::Joining(_) => RemoteRole::Joining,
+                Counterparty::Joining => RemoteRole::Joining,
                 Counterparty::Established { network, .. } => RemoteRole::Gossiping {
                     remote_network: network,
                     local_network: self.network(),

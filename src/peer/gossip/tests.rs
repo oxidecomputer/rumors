@@ -145,13 +145,10 @@ async fn claim_join_with_root(
     end: &mut MemoryEnd,
     root: tree::Root,
 ) -> Result<(Party, Tree<u64>), Error> {
-    // Our key item follows our preamble, as a conforming joiner's does.
-    let joining = secret::Joining::new();
     let mut staged = preamble::Staged::new();
     let counterparty = preamble::preamble(
         Network::JOINING,
         Intent::Remain,
-        &joining.item(),
         &mut staged,
         &mut end.read,
         &mut end.write,
@@ -159,17 +156,11 @@ async fn claim_join_with_root(
     )
     .await
     .map_err(Error::from)?;
-    // A provider seals its network's secret for our key; a joining
-    // counterparty sends its own key item instead, which we discard.
+    // A provider sends its network's secret; a joining counterparty has none.
     let keys = match counterparty {
-        preamble::Counterparty::Joining(item) => {
-            secret::decode_key(&item)?;
-            None
-        }
+        preamble::Counterparty::Joining => None,
         preamble::Counterparty::Established { network, .. } => {
-            let secret = joining
-                .receive(&mut end.read, network, &SessionHandle::default())
-                .await?;
+            let secret = secret::receive(&mut end.read, network, &SessionHandle::default()).await?;
             Some(Arc::new(NetworkKeys::new(secret)))
         }
     };

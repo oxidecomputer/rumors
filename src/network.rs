@@ -31,15 +31,11 @@
 //!   800-107), for the subtree digests gossip compares;
 //! - HKDF with SHA-256 (RFC 5869, SP 800-56C) for the key schedule that derives
 //!   both of those keys and the network identifier from the secret;
-//! - HPKE (RFC 9180) for the sealed secret a provider sends a joining
-//!   peer, with the suite DHKEM(P-256, HKDF-SHA256), HKDF-SHA256 and
-//!   AES-256-GCM: ECDH over P-256 (SP 800-56A), HKDF with SHA-256 (SP 800-56C),
-//!   and AES-256-GCM (FIPS 197, SP 800-38D);
 //! - SHA3-256 (FIPS 202) for the bookmark's integrity checksum.
 //!
-//! Randomness (the secret, the joining key pairs) comes from the operating
-//! system's generator, read through `getrandom` on every draw; a FIPS validated
-//! deployment would supply an approved DRBG there.
+//! Randomness (the secret) comes from the operating system's generator, read
+//! through `getrandom` on every draw; a FIPS validated deployment would supply
+//! an approved DRBG there.
 
 use std::fmt;
 #[cfg(any(test, feature = "test-internals"))]
@@ -223,7 +219,7 @@ impl NetworkSecret {
         KeySchedule::extract(self).network()
     }
 
-    /// The raw secret bytes, to seal into the join's secret item.
+    /// The raw secret bytes, to send in the join's secret item.
     pub(crate) fn as_bytes(&self) -> &[u8; NETWORK_BYTES] {
         &self.0
     }
@@ -308,7 +304,7 @@ impl NetworkKeys {
         Arc::clone(&FIXTURE)
     }
 
-    /// The network's secret, to seal for a joining peer.
+    /// The network's secret, to send a joining peer.
     pub(crate) fn secret(&self) -> &NetworkSecret {
         &self.secret
     }

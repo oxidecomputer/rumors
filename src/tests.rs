@@ -2,7 +2,7 @@
 //!
 //! These cover party ownership across joining and leaving, failure at exact
 //! retirement wire boundaries, protocol rejection through a peer session, the
-//! network secret's delivery and redaction, and root-hash metering.
+//! network secret's redaction, and root-hash metering.
 
 use std::sync::Arc;
 
@@ -14,7 +14,7 @@ use crate::bookmark::{Bookmark, BookmarkHandle, MaybeBookmark, NullBookmark};
 use crate::message::{MessageDepthLimit, PayloadCodec};
 use crate::network::NetworkSecret;
 use crate::observe::{
-    Direction, Observer, SessionInfo, SessionObserver, StreamId, StreamInfo, StreamObserver,
+    Observer, SessionInfo, SessionObserver, StreamId, StreamInfo, StreamObserver,
 };
 use crate::peer::SessionSettings;
 use crate::testing::arming::{Arming, armed_timeout};
@@ -1213,49 +1213,6 @@ divided_proptest! {
 
 // ---- the network secret --------------------------------------------------
 
-/// Every item observed across a peer's sessions, in observation order, with its
-/// stream and direction.
-#[derive(Default)]
-struct ObservedItems(std::sync::Mutex<Vec<(StreamId, Direction, Vec<u8>)>>);
-
-/// A peer observer recording every item of every session into one log.
-struct RecordItems(Arc<ObservedItems>);
-
-impl Observer for RecordItems {
-    /// Record every session.
-    fn session(&self, _: &SessionInfo) -> Option<Box<dyn SessionObserver>> {
-        Some(Box::new(RecordSession(self.0.clone())))
-    }
-}
-
-/// A session observer recording every stream into the shared log.
-struct RecordSession(Arc<ObservedItems>);
-
-impl SessionObserver for RecordSession {
-    /// Record every stream, tagged with its identity and direction.
-    fn stream(&self, stream: &StreamInfo) -> Option<Box<dyn StreamObserver>> {
-        Some(Box::new(RecordStream(
-            self.0.clone(),
-            stream.id,
-            stream.direction,
-        )))
-    }
-}
-
-/// A stream observer appending each item to the shared log.
-struct RecordStream(Arc<ObservedItems>, StreamId, Direction);
-
-impl StreamObserver for RecordStream {
-    /// Append the item with its stream and direction.
-    fn message(&mut self, bytes: &[u8]) {
-        self.0
-            .0
-            .lock()
-            .unwrap()
-            .push((self.1, self.2, bytes.to_vec()));
-    }
-}
-
 /// Every rendering of `secret`'s bytes a log line could carry: lowercase and
 /// uppercase hex, and Rust's array `Debug` form.
 fn renderings(secret: &NetworkSecret) -> [String; 3] {
@@ -1267,114 +1224,8 @@ fn renderings(secret: &NetworkSecret) -> [String; 3] {
     ]
 }
 
-/// Whether `haystack` holds `needle` as a contiguous run.
-fn contains_run(haystack: &[u8], needle: &[u8]) -> bool {
-    haystack
-        .windows(needle.len())
-        .any(|window| window == needle)
-}
-
 divided_proptest! {
     #![divisor(SESSION_DIVISOR)]
-
-    /// A join delivers the network's secret, sealed, before any supply,
-    /// and no observation, on either side, carries it in the clear.
-    ///
-    /// The joiner ends up holding the provider's secret. The provider's second
-    /// received control item is the joiner's key item; the joiner's second is
-    /// the sealed secret item, which it observes before any received data
-    /// frame. No item either side observed, and so no byte that crossed the
-    /// wire, contains the secret's sixteen bytes.
-    ///
-    /// The claim holds for every network seed.
-    #[test]
-    fn join_delivers_the_secret_first_and_observers_never_see_it(network in network_seed()) {
-        let provider_items = Arc::new(ObservedItems::default());
-        let joiner_items = Arc::new(ObservedItems::default());
-        let provider = with_messages(
-            network.builder::<u64>().observe(Arc::new(RecordItems(provider_items.clone()))).seed(),
-            &[1, 2, 3],
-        );
-        let joiner = pollster::block_on(async {
-            let (mut a_end, mut b_end) = memory_connection(MEMORY_CAPACITY);
-            let (served, joined) = tokio::join!(
-                provider.gossip_once(&mut a_end.read, &mut a_end.write),
-                Peer::<u64>::builder()
-                    .observe(Arc::new(RecordItems(joiner_items.clone())))
-                    .join(&mut b_end.read, &mut b_end.write),
-            );
-            served.expect("the provider serves the join");
-            match joined {
-                crate::Join::Connected { peer, connection: crate::Connection::Reusable { .. } } => peer,
-                other => panic!("the join succeeds, got {other:?}"),
-            }
-        });
-        assert!(
-            joiner.replica.keys == provider.replica.keys,
-            "the joiner holds the network's secret"
-        );
-
-        let joiner_items = joiner_items.0.lock().unwrap();
-        let received: Vec<(usize, StreamId, &[u8])> = joiner_items
-            .iter()
-            .enumerate()
-            .filter(|(_, (_, direction, _))| *direction == Direction::Received)
-            .map(|(position, (stream, _, bytes))| (position, *stream, bytes.as_slice()))
-            .collect();
-        let control: Vec<_> = received
-            .iter()
-            .filter(|(_, stream, _)| *stream == StreamId::Control)
-            .collect();
-        // An item's tag, read from its head.
-        let tag_of = |item: &[u8]| {
-            let mut input = item;
-            crate::tree::mirror::cbor::read_head(&mut input)
-                .expect("a control item opens with a canonical head")
-                .value
-        };
-        let (secret_position, _, secret_item) = control[1];
-        assert_eq!(
-            tag_of(secret_item),
-            crate::tags::NETWORK_SECRET_TAG,
-            "the joiner's second control item is the sealed secret item"
-        );
-        let provider_control: Vec<Vec<u8>> = provider_items
-            .0
-            .lock()
-            .unwrap()
-            .iter()
-            .filter(|(stream, direction, _)| {
-                *stream == StreamId::Control && *direction == Direction::Received
-            })
-            .map(|(_, _, bytes)| bytes.clone())
-            .collect();
-        assert_eq!(
-            tag_of(&provider_control[1]),
-            crate::tags::JOINING_KEY_TAG,
-            "the provider's second control item is the joiner's key item"
-        );
-        let first_data = received
-            .iter()
-            .find(|(_, stream, _)| matches!(stream, StreamId::Data { .. }))
-            .map(|(position, _, _)| *position)
-            .expect("the provider supplies its messages");
-        assert!(
-            secret_position < &first_data,
-            "the secret arrives before the first supply"
-        );
-
-        for (side, items) in [
-            ("joiner", &*joiner_items),
-            ("provider", &*provider_items.0.lock().unwrap()),
-        ] {
-            for (stream, direction, bytes) in items {
-                assert!(
-                    !contains_run(bytes, provider.replica.keys.secret().as_bytes()),
-                    "the {side}'s {direction:?} {stream:?} observation carries the secret",
-                );
-            }
-        }
-    }
 
     /// No `Debug` rendering of a peer, a handle, a snapshot, or a network, nor
     /// any rendering of a network-mismatch error, carries a network's secret.

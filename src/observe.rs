@@ -27,6 +27,12 @@
 //! gossip session, and blocking will stall the session. Hand bytes off to a
 //! non-blocking channel if the consumer is slow or asynchronous.
 //!
+//! **Observers might see the network's secret**: Whoever holds the secret can
+//! compute where each message sits in the replicated tree, and so can search
+//! for versions that crowd one region of the tree, making gossip slower and
+//! costlier there, at the cost of significant hashing effort. To prevent this,
+//! keep any raw session records confidential.
+//!
 //! **No inter-stream ordering is directly recorded:** Logical streams are
 //! treated as concurrent by the protocol. To recover the true on-the-wire
 //! interleaving of messages, use a per-session atomic counter shared by the

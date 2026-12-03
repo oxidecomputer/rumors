@@ -10,11 +10,6 @@
 //! snapshots the tree and forks its party, and to send that peer the network's
 //! secret (the [`secret`](super::secret) item) before the greeting.
 //!
-//! A joining peer sends its key item right after its preamble, in the
-//! same write, and the exchange reads the key item of any counterparty whose
-//! preamble declares it is joining, returning it with who the counterparty is
-//! ([`Counterparty`]).
-//!
 //! The preamble is one self-described CBOR item, so each direction of a
 //! session's byte stream is a CBOR sequence from its very first byte —
 //! `55799(["rumors", version: uint, network: bstr, intent: uint])`. Every
@@ -321,22 +316,17 @@ impl Staged {
     }
 }
 
-/// A joining peer's key item, which follows its preamble.
-pub(crate) type KeyItem = [u8; crate::tree::mirror::secret::KEY_ITEM_LEN];
-
 /// Who the counterparty is, read from its validated preamble: what every
 /// session decides by before its greeting.
 ///
-/// A peer is either joining, and then has no network, no intent but to remain,
-/// and a key item following its preamble, or a member of a network remaining or
-/// retiring after reconciliation. One value carries each case whole, so a
-/// session never checks the joining placeholder and the key item's presence
-/// separately.
+/// A peer is either joining, and then has no network and no intent but to
+/// remain, or a member of a network remaining or retiring after
+/// reconciliation. One value carries each case whole, so a session never
+/// checks the joining placeholder and the intent separately.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Counterparty {
-    /// A peer joining a network, with the key item that followed its preamble:
-    /// a provider seals the network's secret for that key.
-    Joining(KeyItem),
+    /// A peer joining a network: a provider sends it the network's secret.
+    Joining,
     /// A member of a network.
     Established {
         /// The member's network's public identifier.
@@ -349,7 +339,7 @@ pub(crate) enum Counterparty {
 impl Counterparty {
     /// Whether the counterparty is joining a network.
     pub(crate) fn joining(&self) -> bool {
-        matches!(self, Counterparty::Joining(_))
+        matches!(self, Counterparty::Joining)
     }
 
     /// Whether the counterparty retires into this side after reconciliation.
@@ -366,24 +356,15 @@ impl Counterparty {
 
 /// Exchange the fixed preamble before the protocol trusts framed traffic.
 ///
-/// `follow` is one whole item this side sends right after its preamble, in the
-/// same write and flush, before it has read the peer's preamble: a
-/// joining peer's key item, so that its key costs no round trip. Empty
-/// for every other session.
-///
-/// Returns who the peer is, with the key item that follows a joining
-/// peer's preamble ([`Counterparty`]). The key item is read while this side's
-/// own write is still in flight: two joining peers each write a preamble
-/// and a key item before reading anything past the other's preamble, so if
-/// either waited for its write to finish before draining the other's key item,
-/// a transport that buffers less than both could leave them waiting on each
-/// other forever.
-// The arguments are the exchange's inputs, one per concern.
-#[allow(clippy::too_many_arguments)]
+/// Returns who the peer is ([`Counterparty`]), having read the peer's preamble
+/// and nothing after it. The peer's preamble is read while this side's own
+/// write is still in flight: both peers write their preambles before reading
+/// anything, so if either waited for its write to finish before reading, a
+/// transport that buffers less than both preambles could leave them waiting on
+/// each other forever.
 pub(crate) async fn preamble<R, W>(
     network: Network,
     intent: Intent,
-    follow: &[u8],
     staged: &mut Staged,
     reader: &mut R,
     writer: &mut W,
@@ -394,12 +375,9 @@ where
     W: AsyncWrite + Unpin + ?Sized,
 {
     let local = Preamble { network, intent }.encode();
-    let mut sent = Vec::with_capacity(local.len() + follow.len());
-    sent.extend_from_slice(&local);
-    sent.extend_from_slice(follow);
 
     let write = async {
-        writer.write_all(&sent).await.map_err(|source| Error::Io {
+        writer.write_all(&local).await.map_err(|source| Error::Io {
             operation: TransportOperation::Write,
             source,
         })?;
@@ -408,9 +386,6 @@ where
             source,
         })?;
         observe.control_sent(&local);
-        if !follow.is_empty() {
-            observe.control_sent(follow);
-        }
         Ok(())
     };
     let read = async {
@@ -425,23 +400,14 @@ where
                 });
             }
         }
-        // A validation failure is reported once both directions are done;
-        // only a valid joining preamble promises a key item to read.
-        let counterparty = match staged.validate() {
-            Ok(preamble) if preamble.network.is_joining() => {
-                let mut item = [0; crate::tree::mirror::secret::KEY_ITEM_LEN];
-                reader
-                    .read_exact(&mut item)
-                    .await
-                    .map_err(|source| Error::Io {
-                        operation: TransportOperation::Read,
-                        source,
-                    })?;
-                Ok(Counterparty::Joining(item))
+        // A validation failure is reported once both directions are done.
+        let counterparty = staged.validate().map(|Preamble { network, intent }| {
+            if network.is_joining() {
+                Counterparty::Joining
+            } else {
+                Counterparty::Established { network, intent }
             }
-            Ok(Preamble { network, intent }) => Ok(Counterparty::Established { network, intent }),
-            Err(error) => Err(error),
-        };
+        });
         Ok(counterparty)
     };
     let ((), counterparty) = futures::future::try_join(write, read).await?;
@@ -450,9 +416,6 @@ where
     // conforming exchanges, and a malformed preamble aborts the session
     // instead of feeding observers a non-item.
     observe.control_received(staged.received());
-    if let Counterparty::Joining(item) = &counterparty {
-        observe.control_received(item);
-    }
     Ok(counterparty)
 }
 
