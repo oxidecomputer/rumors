@@ -329,7 +329,7 @@ fn hook_capture(recorder: &HookRecorder, transport: &PipeCapture) -> HookCapture
     }
 }
 
-/// Capture and render an arbitrary pair of V2 protocol sessions.
+/// Capture and render an arbitrary pair of V3 protocol sessions.
 ///
 /// Each side is a closure handed its recorded connection end and its hook
 /// recorder; it returns the future that drives its role (`gossip`, `join`,
@@ -340,7 +340,7 @@ fn hook_capture(recorder: &HookRecorder, transport: &PipeCapture) -> HookCapture
 /// consumes the observation hook's items — the instrument enters through the
 /// public door — while the transport capture stays as the totality oracle
 /// behind the byte-pin claim. The renderer preserves exact items per logical
-/// stream but keys the streams by their observed index, which is the V2
+/// stream but keys the streams by their observed index, which is the V3
 /// protocol's deterministic observable ordering. A driver must run its session
 /// to completion and assert its own outcome.
 ///

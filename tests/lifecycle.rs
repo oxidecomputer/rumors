@@ -1,4 +1,4 @@
-//! End-to-end lifecycle pins for the V2 session epilogue, at the public-API
+//! End-to-end lifecycle pins for the V3 session epilogue, at the public-API
 //! tier.
 //!
 //! The crate docs' "What a session promises" section states the contract these

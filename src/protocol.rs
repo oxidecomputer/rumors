@@ -12,7 +12,7 @@
 pub enum Protocol {
     /// This version of the protocol was initially released in the 0.1.0 release
     /// of `rumors`.
-    V2 = 2,
+    V3 = 3,
 }
 
 impl Protocol {

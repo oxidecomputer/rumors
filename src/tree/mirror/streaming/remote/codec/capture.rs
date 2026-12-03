@@ -1,4 +1,4 @@
-//! Rendering of captured V2 traffic in CBOR diagnostic notation.
+//! Rendering of captured V3 traffic in CBOR diagnostic notation.
 //!
 //! The snapshot suites pin every wire byte of a captured session, and this
 //! module is the form that pin takes: the harness's framing (each direction,

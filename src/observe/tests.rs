@@ -107,7 +107,7 @@ fn unattached_handles_are_inert() {
     assert!(handle.data(Role::Initiator, Direction::Sent).is_none());
 }
 
-/// Beginning an observed V2 session creates the control stream's two directed
+/// Beginning an observed V3 session creates the control stream's two directed
 /// handlers immediately, ahead of any wire traffic.
 #[test]
 fn begin_creates_the_control_handlers() {
@@ -123,7 +123,7 @@ fn begin_creates_the_control_handlers() {
         *infos,
         vec![SessionInfo {
             kind: SessionKind::Join,
-            protocol: Protocol::V2,
+            protocol: Protocol::V3,
         }]
     );
     let streams = observer.streams.lock().unwrap();

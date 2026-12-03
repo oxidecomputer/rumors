@@ -22,13 +22,13 @@ use rumors_testkit::common::property::SESSION_DIVISOR;
 use rumors_testkit::common::seed::{NetworkSeed, network_seed};
 use rumors_testkit::divided_proptest;
 
-/// Length of the complete V2 preamble item: the self-described tag (3), the
+/// Length of the complete V3 preamble item: the self-described tag (3), the
 /// four-item array head (1), the text `"rumors"` (7), the version uint (1), the
 /// network byte string (1 + 16), and the intent uint (1).
 const PREAMBLE_LEN: usize = 30;
 
-/// The V2 preamble's leading bytes: tag 55799, array(4), text "rumors".
-const V2_OPENING: [u8; 11] = [
+/// The V3 preamble's leading bytes: tag 55799, array(4), text "rumors".
+const V3_OPENING: [u8; 11] = [
     0xd9, 0xd9, 0xf7, 0x84, 0x66, b'r', b'u', b'm', b'o', b'r', b's',
 ];
 
@@ -39,7 +39,7 @@ const INTENT_REMAIN: u8 = 0;
 const INTENT_RETIRE: u8 = 1;
 
 /// The wire version carried by this dialect's preamble.
-const WIRE_VERSION: u8 = 2;
+const WIRE_VERSION: u8 = 3;
 
 /// Assemble a preamble item by hand, matching the layout in the module doc.
 ///
@@ -72,7 +72,7 @@ async fn gossip_against(network: NetworkSeed, reply: &[u8]) -> Result<Gossiped, 
     let fake_peer = async move {
         let mut got = [0u8; PREAMBLE_LEN];
         b_read.read_exact(&mut got).await.expect("fake peer read");
-        let expected = preamble(V2_OPENING, WIRE_VERSION, [0; 16], INTENT_REMAIN);
+        let expected = preamble(V3_OPENING, WIRE_VERSION, [0; 16], INTENT_REMAIN);
         assert_eq!(&got[..13], &expected[..13], "outbound preamble head");
         assert_eq!(got[29], INTENT_REMAIN, "outbound gossip intent");
         b_write.write_all(reply).await.expect("fake peer write");
@@ -140,14 +140,14 @@ divided_proptest! {
             // Pick a version we definitely don't speak yet (kept below 24 so the
             // item's width matches the fixed layout).
             let bogus_version: u8 = 7;
-            let reply = preamble(V2_OPENING, bogus_version, [0xAB; 16], INTENT_REMAIN);
+            let reply = preamble(V3_OPENING, bogus_version, [0xAB; 16], INTENT_REMAIN);
             match gossip_against(network, &reply).await {
                 Err(Error::Mismatch(Mismatch::Protocol {
                     local_protocol,
                     remote_version,
                     ..
                 })) => {
-                    assert_eq!(local_protocol, Protocol::V2);
+                    assert_eq!(local_protocol, Protocol::V3);
                     assert_eq!(remote_version, u64::from(bogus_version));
                 }
                 other => panic!("expected protocol mismatch, got {other:?}"),
@@ -164,7 +164,7 @@ divided_proptest! {
     fn invalid_intent_surfaces_error(network in network_seed()) {
         pollster::block_on(async {
             let bogus_intent: u8 = 2;
-            let reply = preamble(V2_OPENING, WIRE_VERSION, [0xAB; 16], bogus_intent);
+            let reply = preamble(V3_OPENING, WIRE_VERSION, [0xAB; 16], bogus_intent);
             match gossip_against(network, &reply).await {
                 Err(Error::Protocol(error)) => {
                     assert_eq!(error.context.phase, rumors::error::Phase::Preamble);
@@ -180,7 +180,7 @@ divided_proptest! {
     #[test]
     fn truncated_handshake_surfaces_typed_truncation(network in network_seed()) {
         pollster::block_on(async {
-            let reply = preamble(V2_OPENING, WIRE_VERSION, [0xAB; 16], INTENT_REMAIN);
+            let reply = preamble(V3_OPENING, WIRE_VERSION, [0xAB; 16], INTENT_REMAIN);
             match gossip_against(network, &reply[..6]).await {
                 Err(Error::Transport(error)) => {
                     assert_eq!(error.context.phase, rumors::error::Phase::Preamble);
@@ -202,7 +202,7 @@ divided_proptest! {
         pollster::block_on(async {
             // The network item's head spells a 16-byte text string (0x70) where
             // the wire requires a 16-byte byte string (0x50).
-            let mut reply = preamble(V2_OPENING, WIRE_VERSION, [0xAB; 16], INTENT_REMAIN);
+            let mut reply = preamble(V3_OPENING, WIRE_VERSION, [0xAB; 16], INTENT_REMAIN);
             reply[12] = 0x70;
             match gossip_against(network, &reply).await {
                 Err(Error::Protocol(error)) => {
@@ -220,7 +220,7 @@ divided_proptest! {
     #[test]
     fn join_retire_conflict_is_a_violation(network in network_seed()) {
         pollster::block_on(async {
-            let reply = preamble(V2_OPENING, WIRE_VERSION, [0; 16], INTENT_RETIRE);
+            let reply = preamble(V3_OPENING, WIRE_VERSION, [0; 16], INTENT_RETIRE);
             match gossip_against(network, &reply).await {
                 Err(Error::Protocol(error)) => {
                     assert_eq!(error.context.phase, rumors::error::Phase::Preamble);

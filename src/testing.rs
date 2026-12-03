@@ -191,7 +191,7 @@ pub const fn grant_bound(unit: ChargeUnit) -> usize {
 pub const COMPLETION_MARKER: [u8; 2] = crate::peer::COMPLETION_MARKER;
 
 /// The fixed width of the preamble that opens every session.
-pub const PREAMBLE_LEN: usize = crate::tree::mirror::preamble::V2_PREAMBLE_LEN;
+pub const PREAMBLE_LEN: usize = crate::tree::mirror::preamble::V3_PREAMBLE_LEN;
 
 /// Bytes each direction of a [`memory_connection`] buffers by default before
 /// its writer waits for its reader.

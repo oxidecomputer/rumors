@@ -283,7 +283,7 @@ impl Attachment {
     pub(crate) fn begin(&self, kind: SessionKind) -> SessionHandle {
         let info = SessionInfo {
             kind,
-            protocol: Protocol::V2,
+            protocol: Protocol::V3,
         };
         let sessions: Vec<_> = self
             .handlers

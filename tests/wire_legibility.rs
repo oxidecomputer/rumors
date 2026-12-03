@@ -98,7 +98,7 @@ fn loaded(peer: Peer<Vec<u8>>, payloads: &[Vec<u8>]) -> Peer<Vec<u8>> {
 }
 
 proptest! {
-    /// Each direction of an arbitrary V2 gossip session is a pure
+    /// Each direction of an arbitrary V3 gossip session is a pure
     /// CBOR sequence under the rumors-blind walk.
     #[test]
     fn arbitrary_gossip_sessions_are_cbor_sequences(
@@ -128,7 +128,7 @@ proptest! {
         assert_legible("B", &b_capture);
     }
 
-    /// Each direction of an arbitrary V2 join session is a
+    /// Each direction of an arbitrary V3 join session is a
     /// pure CBOR sequence under the rumors-blind walk, the trailing party
     /// hand-off included.
     #[test]
@@ -153,7 +153,7 @@ proptest! {
         assert_legible("newcomer", &newcomer_capture);
     }
 
-    /// Each direction of an arbitrary V2 retire session is a pure
+    /// Each direction of an arbitrary V3 retire session is a pure
     /// CBOR sequence under the rumors-blind walk, the trailing party
     /// hand-off included.
     #[test]

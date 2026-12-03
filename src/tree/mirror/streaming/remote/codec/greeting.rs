@@ -1,4 +1,4 @@
-//! The V2 greeting's wire spelling.
+//! The V3 greeting's wire spelling.
 //!
 //! One control-stream item: an embedded-CBOR-item tag (24) wrapping a byte
 //! string whose content is a text-keyed map. The embedding is what keeps the

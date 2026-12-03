@@ -14,7 +14,7 @@
 //! session's byte stream is a CBOR sequence from its very first byte —
 //! `55799(["rumors", version: uint, network: bstr, intent: uint])`. Every
 //! field's head is one byte at the values the dialect admits, so the item has
-//! the fixed [`V2_PREAMBLE_LEN`] width. That width is part of the dialect, so
+//! the fixed [`V3_PREAMBLE_LEN`] width. That width is part of the dialect, so
 //! no redundant frame length precedes it.
 //!
 //! Validation diagnoses the opening, then the protocol version, followed by the
@@ -37,21 +37,21 @@ use crate::{
 /// without echoing a whole frame.
 const MISMATCH_PREVIEW_LEN: usize = 6;
 
-/// The V2 preamble's fixed prefix: the self-described CBOR tag, the four-item
+/// The V3 preamble's fixed prefix: the self-described CBOR tag, the four-item
 /// array head, and the text item `"rumors"`.
 ///
 /// One flat constant so validation is one comparison; the tag's bytes come from
 /// the shared spelling, and `prefix_matches_the_writers` pins the whole prefix
 /// against the head writers' own rendering.
-const V2_PREFIX: [u8; 11] = {
+const V3_PREFIX: [u8; 11] = {
     let [a, b, c] = cbor::SELF_DESCRIBED_HEAD;
     [a, b, c, 0x84, 0x66, b'r', b'u', b'm', b'o', b'r', b's']
 };
 
-/// Length of the complete V2 preamble item: the prefix, the one-byte version
+/// Length of the complete V3 preamble item: the prefix, the one-byte version
 /// item, the network byte string with its one-byte head, and the one-byte
 /// intent item.
-pub(crate) const V2_PREAMBLE_LEN: usize = V2_PREFIX.len() + 1 + (1 + NETWORK_BYTES) + 1;
+pub(crate) const V3_PREAMBLE_LEN: usize = V3_PREFIX.len() + 1 + (1 + NETWORK_BYTES) + 1;
 
 /// A peer's declared purpose for one reconciliation session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -98,34 +98,34 @@ pub(crate) struct Preamble {
 impl Preamble {
     /// Render one complete preamble.
     fn encode(self) -> Vec<u8> {
-        let mut bytes = Vec::with_capacity(V2_PREAMBLE_LEN);
-        bytes.extend_from_slice(&V2_PREFIX);
-        cbor::write_head(&mut bytes, MAJOR_UINT, Protocol::V2.wire_version());
+        let mut bytes = Vec::with_capacity(V3_PREAMBLE_LEN);
+        bytes.extend_from_slice(&V3_PREFIX);
+        cbor::write_head(&mut bytes, MAJOR_UINT, Protocol::V3.wire_version());
         cbor::write_head(&mut bytes, MAJOR_BSTR, widen(NETWORK_BYTES));
         bytes.extend_from_slice(&self.network.to_bytes());
         cbor::write_head(&mut bytes, MAJOR_UINT, u64::from(self.intent.to_byte()));
-        debug_assert_eq!(bytes.len(), V2_PREAMBLE_LEN, "the dialect width is fixed");
+        debug_assert_eq!(bytes.len(), V3_PREAMBLE_LEN, "the dialect width is fixed");
         bytes
     }
 
     /// Parse and validate one complete peer-controlled preamble.
-    fn decode(bytes: &[u8; V2_PREAMBLE_LEN]) -> Result<Self, Error> {
-        if bytes[..V2_PREFIX.len()] != V2_PREFIX {
+    fn decode(bytes: &[u8; V3_PREAMBLE_LEN]) -> Result<Self, Error> {
+        if bytes[..V3_PREFIX.len()] != V3_PREFIX {
             return Err(Error::MagicMismatch {
                 remote_magic: bytes[..MISMATCH_PREVIEW_LEN]
                     .try_into()
                     .expect("preview width"),
             });
         }
-        let mut input = &bytes[V2_PREFIX.len()..];
+        let mut input = &bytes[V3_PREFIX.len()..];
         let malformed = |defect| Error::Malformed { defect };
         let version = cbor::read_head(&mut input)
             .ok()
             .filter(|head| head.major == MAJOR_UINT)
             .ok_or(malformed(PreambleDefect::Version))?;
-        if version.value != Protocol::V2.wire_version() {
+        if version.value != Protocol::V3.wire_version() {
             return Err(Error::VersionMismatch {
-                local_protocol: Protocol::V2,
+                local_protocol: Protocol::V3,
                 remote_version: version.value,
             });
         }
@@ -233,7 +233,7 @@ pub enum PreambleDefect {
 /// A cancel-safe, partially received fixed preamble.
 pub(crate) struct Staged {
     /// The fixed frame's bytes, received without reading into the next item.
-    buf: [u8; V2_PREAMBLE_LEN],
+    buf: [u8; V3_PREAMBLE_LEN],
     /// Initialized prefix of `buf`.
     filled: usize,
 }
@@ -243,7 +243,7 @@ impl Staged {
     /// Start with no received preamble bytes.
     pub(crate) fn new() -> Self {
         Self {
-            buf: [0; V2_PREAMBLE_LEN],
+            buf: [0; V3_PREAMBLE_LEN],
             filled: 0,
         }
     }
@@ -272,13 +272,13 @@ impl Staged {
     where
         R: AsyncRead + Unpin + ?Sized,
     {
-        while self.filled < V2_PREAMBLE_LEN {
+        while self.filled < V3_PREAMBLE_LEN {
             match self.read_more(reader).await? {
                 0 if self.filled == 0 => return Ok(Fill::Closed),
                 0 => {
                     return Err(Error::Truncated {
                         received: self.filled,
-                        expected: V2_PREAMBLE_LEN,
+                        expected: V3_PREAMBLE_LEN,
                     });
                 }
                 _ => {}
@@ -305,13 +305,13 @@ impl Staged {
 
     /// Validate a completely received frame in diagnostic order.
     fn validate(&self) -> Result<Preamble, Error> {
-        debug_assert_eq!(self.filled, V2_PREAMBLE_LEN, "validate before full");
+        debug_assert_eq!(self.filled, V3_PREAMBLE_LEN, "validate before full");
         Preamble::decode(&self.buf)
     }
 
     /// The completely received frame's bytes.
     fn received(&self) -> &[u8] {
-        debug_assert_eq!(self.filled, V2_PREAMBLE_LEN, "read back before full");
+        debug_assert_eq!(self.filled, V3_PREAMBLE_LEN, "read back before full");
         &self.buf
     }
 }
@@ -396,7 +396,7 @@ where
             Fill::Closed => {
                 return Err(Error::Truncated {
                     received: 0,
-                    expected: V2_PREAMBLE_LEN,
+                    expected: V3_PREAMBLE_LEN,
                 });
             }
         }
