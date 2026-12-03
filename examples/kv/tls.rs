@@ -230,7 +230,7 @@ pub const DEFAULT_GOSSIP_PORT: u16 = 9000;
 /**
 
 We also impose a deadline for the initial TLS handshake. We've already set up a
-timeout for gossip within our [`Peer`], but this can't affect what happens
+timeout for gossip within our [`Peer`](rumors::Peer), but this can't affect what happens
 before a connection is established. This second timeout ensures that if the peer
 stalls on the underlying TCP connection, we don't stall forever too.
 
@@ -277,8 +277,8 @@ Some other things to notice about the above code:
   which ensures that we don't get spurious latency from Nagle's algorithm.
 
 Next up, we can also accept connections. Here, we expect to be *handed* a
-[`TcpStream`] by a [`TcpListener`] that itself is calling
-[`accept`](TcpListener::accept) in a loop. Our responsibility here is merely to
+[`TcpStream`] by a [`TcpListener`](tokio::net::TcpListener) that itself is calling
+[`accept`](tokio::net::TcpListener::accept) in a loop. Our responsibility here is merely to
 [`set_nodelay`](TcpStream::set_nodelay), handle the TLS-layer accept, split the
 stream, and wrap the read-end in a [`BufReader`]:
 

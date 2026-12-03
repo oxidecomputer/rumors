@@ -48,7 +48,7 @@ use crate::table::{Table, Update};
 /**
 
 A `Replica`, then, is our next layer of abstraction, wrapping a `Table` in a
-[`watch::Sender`](tokio::sync::watch::Sender), and pairing it with an
+[`watch::Sender`], and pairing it with an
 already-established [`Peer`] we'll use for gossip, as well as a
 [`CancellationToken`] we'll use to wait for shutdown.
 

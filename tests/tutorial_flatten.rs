@@ -605,7 +605,7 @@ fn the_body_renders_prose_and_skips_empty_chunks() {
     assert_eq!(
         tutorial::render(&parts, &flattened).unwrap(),
         [
-            "\nBefore.\n\n```no_run\n# #![allow(dead_code)]\nstruct A;\n# fn main() {}\n```\n\nBetween.\n\n```no_run\n# struct A;\n#\nfn main() {}\n```\n"
+            "\nBefore.\n\n```no_run\n# #![allow(dead_code, unused_imports)]\nstruct A;\n# fn main() {}\n```\n\nBetween.\n\n```no_run\n# struct A;\n#\nfn main() {}\n```\n"
         ]
     );
 }
@@ -628,7 +628,7 @@ fn each_cut_divides_the_rendered_tutorial_into_pieces() {
         [
             "\nBefore ",
             "mid",
-            "after.\n\n```no_run\n# #![allow(dead_code)]\nstruct A;\n# fn main() {}\n```\n\n",
+            "after.\n\n```no_run\n# #![allow(dead_code, unused_imports)]\nstruct A;\n# fn main() {}\n```\n\n",
             "\n\n```no_run\n# struct A;\n#\nfn main() {}\n```\n",
         ]
     );
@@ -884,15 +884,15 @@ fn a_multi_line_literal_in_an_inline_module_is_rejected() {
     }
 }
 
-/// Every fragment but the last allows dead code and ends with a hidden
-/// `main`, and the last shows its chunk with neither.
+/// Every fragment but the last allows dead code and unused imports and ends
+/// with a hidden `main`, and the last shows its chunk with neither.
 #[test]
-fn only_prefix_fragments_allow_dead_code_and_stub_main() {
+fn only_prefix_fragments_allow_unused_items_and_stub_main() {
     let flattened = [untested("struct A;"), untested("fn main() {}")];
     let prefix = tutorial::fragment(&flattened, 0).unwrap();
     assert_eq!(
         prefix,
-        "\n```no_run\n# #![allow(dead_code)]\nstruct A;\n# fn main() {}\n```\n"
+        "\n```no_run\n# #![allow(dead_code, unused_imports)]\nstruct A;\n# fn main() {}\n```\n"
     );
     let last = tutorial::fragment(&flattened, 1).unwrap();
     assert_eq!(last, "\n```no_run\n# struct A;\n#\nfn main() {}\n```\n");
@@ -945,7 +945,7 @@ proptest! {
             .strip_prefix("\n```no_run\n").unwrap()
             .strip_suffix("```\n").unwrap()
             .lines()
-            .filter(|line| *line != "# #![allow(dead_code)]" && *line != "# fn main() {}")
+            .filter(|line| *line != "# #![allow(dead_code, unused_imports)]" && *line != "# fn main() {}")
             .map(|line| line.strip_prefix("# ").unwrap_or(if line == "#" { "" } else { line }))
             .collect();
         let expected: Vec<&str> = flattened[..=index]
