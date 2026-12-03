@@ -362,19 +362,17 @@ criterion = { workspace = true, features = ["html_reports"] }
 insta.workspace = true
 # The suites use `Bytes` as a payload type, which must serialize.
 bytes = { workspace = true, features = ["serde"] }
+# The kv example's standalone manifest asks for tokio's `full` features and
+# for futures' defaults (`executor` among them). Enabling them here puts every
+# crate they need in the workspace lockfile, which `just kv-standalone`
+# resolves the standalone build from, offline.
 tokio = { workspace = true, features = [
-    "rt",
-    "rt-multi-thread",
-    "macros",
-    "io-util",
-    "net",
-    "time",
+    "full",
     # Paused-clock runtimes: the latency benchmarks charge simulated wire
     # delay to virtual time so sweeps cost wall-clock compute only.
     "test-util",
-    # The kv example retires its peer on Ctrl-C.
-    "signal",
 ] }
+futures = { workspace = true, features = ["executor"] }
 rand.workspace = true
 # Deterministic tests and benchmarks use ChaCha: its output is fixed across
 # platforms and Rand versions, so a committed seed continues to name one corpus.
