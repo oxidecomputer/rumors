@@ -111,6 +111,8 @@ use std::collections::BTreeMap;
 And then you'd think it'd be as simple as mapping keys to values, like this:
 
 ```rust
+# #![allow(dead_code)]
+# use std::collections::BTreeMap;
 # struct Key;
 # struct Value;
 struct Table {

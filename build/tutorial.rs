@@ -1500,14 +1500,15 @@ fn tidy(text: &str) -> String {
 /// chunk, with every earlier chunk as hidden lines before it and, for a test
 /// chunk, its test copy as hidden lines after it.
 ///
-/// Every fragment but the last allows dead code, since a prefix defines items
-/// only later chunks use, and ends with a hidden `main` so that its items stay
-/// top-level.
+/// Every fragment but the last allows dead code and unused imports, since a
+/// prefix defines and imports items only later chunks use, and ends with a
+/// hidden `main` so that its items stay top-level. The last fragment, the whole
+/// program, allows neither, so an item or import that nothing uses fails it.
 pub fn fragment(flattened: &[Flattened], index: usize) -> Result<String, String> {
     let last = index + 1 == flattened.len();
     let mut out = String::from("\n```no_run\n");
     if !last {
-        out.push_str("# #![allow(dead_code)]\n");
+        out.push_str("# #![allow(dead_code, unused_imports)]\n");
     }
     for earlier in &flattened[..index] {
         for line in earlier.text.lines().chain(std::iter::once("")) {

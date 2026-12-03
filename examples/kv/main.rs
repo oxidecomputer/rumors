@@ -1,5 +1,6 @@
 #![allow(
     clippy::empty_line_after_doc_comments,
+    clippy::empty_line_after_outer_attr,
     clippy::items_after_test_module,
     missing_docs
 )]
