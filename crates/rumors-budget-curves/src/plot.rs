@@ -19,13 +19,23 @@
 //! marker shape and a direct label, so no series is told apart by colour alone.
 
 use plotters::coord::Shift;
+use plotters::element::DashedPathElement;
 use plotters::prelude::*;
 use plotters::style::text_anchor::{HPos, Pos, VPos};
 
 /// The figure's width, in pixels.
 const WIDTH: u32 = 820;
-/// The figure's height, in pixels.
+/// The height of the figure's chart, in pixels; the legend beneath it adds
+/// [`LEGEND_ROW`] per entry and [`LEGEND_PADDING`].
 const HEIGHT: u32 = 500;
+/// The height of one legend entry, in pixels.
+const LEGEND_ROW: u32 = 22;
+/// The space above and below the legend's entries, in pixels.
+const LEGEND_PADDING: u32 = 12;
+/// A dashed line's dash, in pixels.
+const DASH: u32 = 6;
+/// A dashed line's gap between dashes, in pixels.
+const GAP: u32 = 4;
 /// The figure's typeface: the system's interface sans.
 const FONT: &str = "system-ui, -apple-system, sans-serif";
 /// The lowest extra time the vertical axis shows, as a power of ten of percent:
@@ -79,20 +89,21 @@ const fn role(index: u8, property: &'static str, light: &'static str, dark: &'st
     }
 }
 
-/// One measured curve and an estimate of it.
+/// One measured curve and its estimates.
 pub struct Curve {
     /// The series' name, in the reader's terms.
     pub name: String,
     /// Each measured budget, in bytes, and its slowdown.
     pub measured: Vec<(u64, f64)>,
-    /// The estimated slowdown at a budget, in bytes.
-    pub estimated: Box<dyn Fn(f64) -> f64>,
+    /// The estimates of its slowdown at a budget, in bytes, one for each name
+    /// in [`Figure::estimates`], in that order.
+    pub estimates: Vec<Box<dyn Fn(f64) -> f64>>,
     /// The smallest budget from which up the measured slowdown stays within 1%,
     /// if any: where the curve starts to rise as the budget falls.
     pub flat_from: Option<u64>,
 }
 
-/// A vertical reference line: a candidate default budget.
+/// A vertical reference line at a memory budget, labelled at its top.
 pub struct Candidate {
     /// The budget, in bytes.
     pub budget: u64,
@@ -111,9 +122,10 @@ pub struct Figure {
     pub thresholds: Vec<f64>,
     /// The vertical reference lines.
     pub candidates: Vec<Candidate>,
-    /// The name of the estimate drawn beside each curve, in the legend's words,
-    /// or `None` to draw none.
-    pub estimate: Option<String>,
+    /// The names of the estimates drawn beside each curve, in the legend's
+    /// words: the first as thin solid lines, every later one as thin dashed
+    /// lines.
+    pub estimates: Vec<String>,
 }
 
 /// A byte count in binary units, compactly: "512 KiB", "1 MiB".
@@ -171,21 +183,118 @@ fn octave_label(octave: f64, step: i64) -> String {
 
 /// Renders `figure` as a themed SVG document.
 pub fn render(figure: &Figure) -> Result<String, Box<dyn std::error::Error>> {
+    let entries = figure.curves.len() + figure.estimates.len();
+    let legend = LEGEND_ROW * u32::try_from(entries)? + 2 * LEGEND_PADDING;
     let mut svg = String::new();
     {
-        let root = SVGBackend::with_string(&mut svg, (WIDTH, HEIGHT)).into_drawing_area();
-        draw(&root, figure)?;
+        let root = SVGBackend::with_string(&mut svg, (WIDTH, HEIGHT + legend)).into_drawing_area();
+        root.fill(&SURFACE.placeholder)?;
+        let (chart, legend) = root.split_vertically(HEIGHT);
+        draw(&chart, figure)?;
+        draw_legend(&legend, figure)?;
         root.present()?;
     }
     Ok(theme(&svg, &figure.title))
 }
 
-/// Draws `figure` on `root`.
+/// The text style of `size` pixels in `role`'s colour.
+fn text(size: f64, role: Role) -> TextStyle<'static> {
+    (FONT, size).into_font().color(&role.placeholder)
+}
+
+/// Draws the marker of the series numbered `index` on `area` at the pixel
+/// `at`: a circle, a square, or a triangle by its index, in `color`, ringed in
+/// the surface colour.
+fn draw_marker(
+    area: &DrawingArea<SVGBackend<'_>, Shift>,
+    index: usize,
+    at: (i32, i32),
+    color: RGBColor,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let ring = SURFACE.placeholder.filled();
+    let fill = color.filled();
+    match index {
+        0 => area.draw(
+            &(EmptyElement::at(at) + Circle::new((0, 0), 6, ring) + Circle::new((0, 0), 4, fill)),
+        )?,
+        1 => area.draw(
+            &(EmptyElement::at(at)
+                + Rectangle::new([(-6, -6), (6, 6)], ring)
+                + Rectangle::new([(-4, -4), (4, 4)], fill)),
+        )?,
+        _ => area.draw(
+            &(EmptyElement::at(at)
+                + Polygon::new(vec![(0, -8), (7, 5), (-7, 5)], ring)
+                + Polygon::new(vec![(0, -5), (5, 3), (-5, 3)], fill)),
+        )?,
+    }
+    Ok(())
+}
+
+/// Draws `figure`'s legend on `area`, beneath the chart, where it covers no
+/// point: one entry per curve, its line and marker beside its name, and one for
+/// the estimates.
+fn draw_legend(
+    area: &DrawingArea<SVGBackend<'_>, Shift>,
+    figure: &Figure,
+) -> Result<(), Box<dyn std::error::Error>> {
+    /// The entries' left edge, in pixels: under the chart's plotting area.
+    const LEFT: i32 = 168;
+    let row = |entry: usize| {
+        i32::try_from(LEGEND_PADDING).unwrap_or(0)
+            + i32::try_from(LEGEND_ROW).unwrap_or(0) * i32::try_from(entry).unwrap_or(0)
+            + i32::try_from(LEGEND_ROW / 2).unwrap_or(0)
+    };
+    let label = |entry: usize, name: String| {
+        Text::new(
+            name,
+            (LEFT + 36, row(entry)),
+            text(14.0, INK).pos(Pos::new(HPos::Left, VPos::Center)),
+        )
+    };
+    for (index, curve) in figure.curves.iter().enumerate() {
+        let color = SERIES[index].placeholder;
+        let y = row(index);
+        area.draw(&PathElement::new(
+            vec![(LEFT, y), (LEFT + 24, y)],
+            color.stroke_width(2),
+        ))?;
+        draw_marker(area, index, (LEFT + 12, y), color)?;
+        let name = match curve.flat_from {
+            Some(budget) => format!(
+                "{}: within 1% from {} up (ringed)",
+                curve.name,
+                bytes(budget as f64)
+            ),
+            None => format!("{}: never within 1% at the measured budgets", curve.name),
+        };
+        area.draw(&label(index, name))?;
+    }
+    for (index, estimate) in figure.estimates.iter().enumerate() {
+        let entry = figure.curves.len() + index;
+        let y = row(entry);
+        let sample = vec![(LEFT, y), (LEFT + 24, y)];
+        let style = MUTED.placeholder.stroke_width(1);
+        if index == 0 {
+            area.draw(&PathElement::new(sample, style))?;
+        } else {
+            area.draw(&DashedPathElement::new(sample, DASH, GAP, style))?;
+        }
+        let line = if index == 0 {
+            "thin lines"
+        } else {
+            "thin dashed lines"
+        };
+        area.draw(&label(entry, format!("{line}: {estimate}")))?;
+    }
+    Ok(())
+}
+
+/// Draws `figure`'s chart on `root`.
 fn draw(
     root: &DrawingArea<SVGBackend<'_>, Shift>,
     figure: &Figure,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    root.fill(&SURFACE.placeholder)?;
     let budgets = figure
         .curves
         .iter()
@@ -210,7 +319,6 @@ fn draw(
         1
     };
 
-    let text = |size: f64, role: Role| (FONT, size).into_font().color(&role.placeholder);
     let mut chart = ChartBuilder::on(root)
         .caption(&figure.title, text(19.0, INK))
         .margin(18)
@@ -297,17 +405,27 @@ fn draw(
 
     for (index, curve) in figure.curves.iter().enumerate() {
         let color = SERIES[index].placeholder;
-        // The estimate: a thin line in the series' hue, drawn only where it
-        // estimates extra time above the axis's floor.
-        let samples = if figure.estimate.is_some() { 400 } else { 0 };
-        let estimated: Vec<(f64, f64)> = (0..=samples)
-            .map(|step| {
-                x_range.start + (x_range.end - x_range.start) * f64::from(step) / f64::from(samples)
-            })
-            .map(|x| (x, decade((curve.estimated)(x.exp2()))))
-            .filter(|&(_, y)| y > FLOOR_DECADE)
-            .collect();
-        chart.draw_series(LineSeries::new(estimated, color.stroke_width(1)))?;
+        // The estimates: thin lines in the series' hue, the first solid and
+        // the rest dashed, each drawn only where it estimates a finite extra
+        // time above the axis's floor. An estimate is infinite where the
+        // memory budget leaves the ledger nothing.
+        for (index, estimate) in curve.estimates.iter().enumerate() {
+            let samples = 400;
+            let estimated: Vec<(f64, f64)> = (0..=samples)
+                .map(|step| {
+                    x_range.start
+                        + (x_range.end - x_range.start) * f64::from(step) / f64::from(samples)
+                })
+                .map(|x| (x, decade(estimate(x.exp2()))))
+                .filter(|&(_, y)| y.is_finite() && y > FLOOR_DECADE)
+                .collect();
+            let style = color.stroke_width(1);
+            if index == 0 {
+                chart.draw_series(LineSeries::new(estimated, style))?;
+            } else {
+                chart.draw_series(DashedLineSeries::new(estimated, DASH, GAP, style))?;
+            }
+        }
 
         let points: Vec<(f64, f64)> = curve
             .measured
@@ -315,46 +433,9 @@ fn draw(
             .filter(|&&(budget, _)| budget > 0)
             .map(|&(budget, slowdown)| ((budget as f64).log2(), decade(slowdown)))
             .collect();
-        chart
-            .draw_series(LineSeries::new(points.clone(), color.stroke_width(2)))?
-            .label(match curve.flat_from {
-                Some(budget) => format!(
-                    "{}: within 1% from {} up (ringed)",
-                    curve.name,
-                    bytes(budget as f64)
-                ),
-                None => curve.name.clone(),
-            })
-            .legend(move |(x, y)| {
-                EmptyElement::at((x + 10, y))
-                    + PathElement::new(vec![(-10, 0), (10, 0)], color.stroke_width(2))
-            });
-        // Each series' marker: a circle, a square, or a triangle by its
-        // index, ringed in the surface colour.
-        let ring = SURFACE.placeholder.filled();
-        let fill = color.filled();
-        match index {
-            0 => {
-                chart.draw_series(points.iter().map(|&at| {
-                    EmptyElement::at(at)
-                        + Circle::new((0, 0), 6, ring)
-                        + Circle::new((0, 0), 4, fill)
-                }))?;
-            }
-            1 => {
-                chart.draw_series(points.iter().map(|&at| {
-                    EmptyElement::at(at)
-                        + Rectangle::new([(-6, -6), (6, 6)], ring)
-                        + Rectangle::new([(-4, -4), (4, 4)], fill)
-                }))?;
-            }
-            _ => {
-                chart.draw_series(points.iter().map(|&at| {
-                    EmptyElement::at(at)
-                        + Polygon::new(vec![(0, -8), (7, 5), (-7, 5)], ring)
-                        + Polygon::new(vec![(0, -5), (5, 3), (-5, 3)], fill)
-                }))?;
-            }
+        chart.draw_series(LineSeries::new(points.clone(), color.stroke_width(2)))?;
+        for at in &points {
+            draw_marker(root, index, chart.backend_coord(at), color)?;
         }
 
         // Where the curve starts to rise: a hollow ring on the smallest
@@ -373,26 +454,6 @@ fn draw(
         }
     }
 
-    // One legend entry for every curve's estimate, in muted ink.
-    if let Some(estimate) = &figure.estimate {
-        chart
-            .draw_series(std::iter::empty::<PathElement<(f64, f64)>>())?
-            .label(format!("thin lines: {estimate}"))
-            .legend(|(x, y)| {
-                EmptyElement::at((x + 10, y))
-                    + PathElement::new(vec![(-10, 0), (10, 0)], MUTED.placeholder.stroke_width(1))
-            });
-    }
-    chart
-        .configure_series_labels()
-        // The lower left is where the curves are not: every series is far
-        // slower than unlimited at its smallest budgets.
-        .position(SeriesLabelPosition::LowerLeft)
-        .margin(14)
-        .background_style(SURFACE.placeholder.filled())
-        .border_style(AXIS.placeholder.stroke_width(1))
-        .label_font(text(14.0, INK))
-        .draw()?;
     Ok(())
 }
 

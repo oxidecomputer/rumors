@@ -154,16 +154,17 @@ pub fn run(
         let Some(ladder) = &ladder else {
             return Ok(());
         };
-        let mut pending: Vec<Key> = unlimited
-            .iter()
-            .flat_map(|record| {
+        let mut pending: Vec<Key> = Vec::new();
+        for record in &unlimited {
+            let pair = record.pair();
+            pending.extend(
                 ladder
-                    .budgets(record.budget_peak())
+                    .budgets(record.no_cost_point()?)
                     .into_iter()
-                    .map(move |budget| (record.pair(), Some(budget)))
-            })
-            .filter(|key| !done.contains(key))
-            .collect();
+                    .map(|budget| (pair, Some(budget)))
+                    .filter(|key| !done.contains(key)),
+            );
+        }
         // The largest pairs first, so the pool ends on short sessions
         // rather than waiting out a long one.
         pending.sort_by_key(|(pair, _)| std::cmp::Reverse(pair.messages));

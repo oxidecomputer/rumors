@@ -70,10 +70,10 @@ pub struct LedgerRecord {
     /// The largest sum any invitation share check weighed: the share peak.
     ///
     /// With `budget_peak`, it gives the session's no-cost point, the least
-    /// budget at which it runs as an unlimited session does. A record that
-    /// lacks it reads it as zero.
+    /// budget at which it runs as an unlimited session does. A record written
+    /// before the share peak was recorded lacks it, and has no no-cost point.
     #[serde(default)]
-    pub share_peak: u64,
+    pub share_peak: Option<u64>,
     /// The check that weighed the share peak, if it made any: where and when
     /// the peak occurred, and its terms.
     #[serde(default)]
@@ -286,6 +286,37 @@ impl Record {
             .unwrap_or(0)
     }
 
+    /// The largest share peak of either ledger, or `None` if a ledger's record
+    /// lacks it.
+    pub fn share_peak(&self) -> Option<u64> {
+        self.ledgers
+            .iter()
+            .map(|ledger| ledger.share_peak)
+            .try_fold(0, |largest, peak| peak.map(|peak| largest.max(peak)))
+    }
+
+    /// The session's no-cost point, when the budget is unlimited: the larger of
+    /// `Λ` and the share peak, the least ledger budget at which the session runs
+    /// as the unlimited one does, event for event.
+    ///
+    /// Below `Λ` some admission the unlimited session made would not fit, and
+    /// below the share peak some question it asked would not fit beside its
+    /// depth's claims.
+    ///
+    /// # Errors
+    ///
+    /// If a ledger's record lacks its share peak: without it the no-cost point
+    /// is unknown, and `Λ` alone understates it.
+    pub fn no_cost_point(&self) -> Result<u64, String> {
+        let share_peak = self.share_peak().ok_or_else(|| {
+            format!(
+                "the unlimited session of {:?} lacks its share peak: rerun it",
+                self.pair()
+            )
+        })?;
+        Ok(self.budget_peak().max(share_peak))
+    }
+
     /// The larger of the two sides' question grant totals.
     pub fn question_grants(&self) -> u64 {
         self.ledgers
@@ -326,7 +357,7 @@ impl LedgerRecord {
             budget_peak: reading.budget_peak as u64,
             held_peak: reading.held_peak as u64,
             within_bounds_peak: reading.within_bounds_peak as u64,
-            share_peak: reading.share_peak as u64,
+            share_peak: Some(reading.share_peak as u64),
             share_peak_check: reading.share_peak_check.as_ref().map(CheckRecord::of),
             waited: reading.waited,
             budget_area: reading.budget_area,
