@@ -27,10 +27,7 @@ use super::{
     memo_census::{self, Work},
     seeded_bounds,
 };
-use crate::{
-    causally,
-    tree::typed::{Hash, HashKey},
-};
+use crate::{causally, tree::typed::Hash};
 
 #[cfg(test)]
 mod tests;
@@ -207,20 +204,17 @@ impl<N: Borrow<Node>> View<N> {
         self.peeled == other.peeled && self.stored().ptr_eq(other.stored())
     }
 
-    /// The subtree's digest under `key`, as observed from the top of the
-    /// visible path, at the view's height ([`height`](Self::height)).
+    /// The subtree's digest, as observed from the top of the visible path, at
+    /// the view's height ([`height`](Self::height)).
     ///
     /// A whole node reads its memo. A peeled view computes the digest on each
     /// call, one preimage over its height, the visible path and the body's
     /// children's memoized digests: the stored memo commits the whole path at
     /// the node's top, and a view keeps no memo of its own.
-    ///
-    /// `key` must be the hash key of the network whose tree holds the stored
-    /// node, as at [`Node::hash`].
-    pub fn hash(&self, key: &HashKey) -> Hash {
+    pub fn hash(&self) -> Hash {
         match self.peeled {
-            Peel::P0 => self.stored().hash(key),
-            _ => self.shape().hash(key),
+            Peel::P0 => self.stored().hash(),
+            _ => self.shape().hash(),
         }
     }
 

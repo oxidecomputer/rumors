@@ -23,7 +23,7 @@ use crate::{
             Backend, ErasedNode, Leaf, Node, Summary, backend::NodeStream, byte_set::ByteSet,
         },
         typed::{
-            ErasedPrefix, Hash, HashKey, Path, Prefix,
+            ErasedPrefix, Hash, Path, Prefix,
             height::{Height, Root, S, Z},
         },
     },
@@ -289,14 +289,14 @@ impl<E: ErasedNode> ErasedNode for FailingNode<E> {
         self.0.span()
     }
 
-    fn hash(&self, at: &ErasedPrefix, key: &HashKey) -> Hash {
-        self.0.hash(at, key)
+    fn hash(&self, at: &ErasedPrefix) -> Hash {
+        self.0.hash(at)
     }
 
     /// Read the wrapped node's summary, with the misreported count, if any, in
     /// place of the wrapped one, as the count queries report it.
-    fn summary(&self, at: &ErasedPrefix, key: &HashKey) -> Summary {
-        let mut summary = self.0.summary(at, key);
+    fn summary(&self, at: &ErasedPrefix) -> Summary {
+        let mut summary = self.0.summary(at);
         if let Some(miscounted) = &self.1 {
             if let Some(children) = miscounted.children() {
                 summary.child_count = children;

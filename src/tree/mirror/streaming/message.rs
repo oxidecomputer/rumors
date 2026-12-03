@@ -27,7 +27,7 @@ use crate::{
             Backend, ErasedNode, Leaf, Summary, byte_set::ByteSet, ledger::Charge,
         },
         typed::{
-            ErasedPrefix, Hash, HashKey,
+            ErasedPrefix, Hash,
             height::{Height, Z},
         },
     },
@@ -137,8 +137,8 @@ pub struct Greeting {
 pub struct Listed {
     /// The child's radix under the listed node.
     pub radix: u8,
-    /// The child's subtree digest: the lister's cached digest of the child, a
-    /// MAC under the network's hash key ([`struct@Hash`] says why it is keyed).
+    /// The child's subtree digest: the lister's cached digest of the child
+    /// ([`struct@Hash`]).
     pub hash: Hash,
     /// The lister's grandchild count of the child.
     ///
@@ -170,8 +170,7 @@ const _: () = assert!(
 
 impl Listed {
     /// The entry for `node`, listed by this side at `radix` beneath `scope`, so
-    /// at the coordinate `scope` extended by `radix`, with its digest under
-    /// `key`, the hash key of this side's tree.
+    /// at the coordinate `scope` extended by `radix`, with its digest.
     ///
     /// The digest is the one the node caches, so listing a whole node computes
     /// no hash; a node viewed from inside its compressed path computes its
@@ -187,13 +186,12 @@ impl Listed {
         scope: ErasedPrefix,
         radix: u8,
         node: &E,
-        key: &HashKey,
     ) -> Result<Self, CountError> {
         let Summary {
             hash,
             child_count,
             grandchildren,
-        } = node.summary(&scope.push(radix), key);
+        } = node.summary(&scope.push(radix));
         let children_less_one = u8::try_from(child_count.saturating_sub(1))
             .map_err(|_| CountError::Children(child_count))?;
         Ok(Self {

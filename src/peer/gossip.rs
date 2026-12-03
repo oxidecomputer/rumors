@@ -908,10 +908,8 @@ struct Reconciliation<'a> {
     /// The keys of the network whose tree `root` is, or `None` for a
     /// joining peer meeting another joining peer.
     ///
-    /// Their path key places supplied leaves, and their hash key is the one
-    /// `root`'s nodes cache their digests under, which this side lists and
-    /// compares. A joining peer meeting another holds no network secret,
-    /// lists nothing, and can be supplied nothing.
+    /// Their path key places supplied leaves. A joining peer meeting another
+    /// holds no network secret, lists nothing, and can be supplied nothing.
     keys: Option<Arc<NetworkKeys>>,
     /// The peer's sizing as set, from which the session starts its local
     /// participant ([`SessionSizing::start`]).
@@ -993,7 +991,7 @@ impl<'a> Reconciliation<'a> {
             observe,
             remote_role,
         } = self;
-        let local: LocalParticipant = sizing.start(root, keys.clone()).stats(stats.clone());
+        let local: LocalParticipant = sizing.start(root).stats(stats.clone());
         let proxy: RemoteParticipant<'a> =
             streaming_remote::Handshaking::start(Local, read, write, codec, keys)
                 .stats(stats)

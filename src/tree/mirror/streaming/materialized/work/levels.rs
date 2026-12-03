@@ -21,7 +21,6 @@ use super::{
     queues::*,
     resolver::{Dispute, Resolver},
 };
-use crate::network::NetworkKeys;
 use crate::tree::{
     mirror::streaming::{
         Backend, ErasedNode, FAN, Leaf, Root,
@@ -206,10 +205,8 @@ trait AnsweringLevel<B: Backend<Node<Z>: Leaf>>: 'static {
     // The arguments are the answer's inputs, one per concern, as for
     // `answer::internal`; bundling them into a struct would only rename the
     // arity.
-    #[allow(clippy::too_many_arguments)]
     fn answer(
         backend: &B,
-        keys: Option<&NetworkKeys>,
         their_version: &Version,
         stats: &Recorder,
         prefix: ErasedPrefix,
@@ -226,7 +223,6 @@ trait AnsweringLevel<B: Backend<Node<Z>: Leaf>>: 'static {
     /// the chunk ending at the question is built.
     fn ask(
         backend: &B,
-        keys: Option<&NetworkKeys>,
         account: &Ledger,
         prefix: ErasedPrefix,
         leading: Held,
@@ -244,7 +240,6 @@ impl<B: Backend<Node<Z>: Leaf>> AnsweringLevel<B> for Internal {
 
     async fn answer(
         backend: &B,
-        keys: Option<&NetworkKeys>,
         their_version: &Version,
         stats: &Recorder,
         prefix: ErasedPrefix,
@@ -252,22 +247,11 @@ impl<B: Backend<Node<Z>: Leaf>> AnsweringLevel<B> for Internal {
         theirs: Vec<Listed>,
         grant: &mut Charge,
     ) -> Result<Answer<B::Erased, Self::Planned>, Error<B::Error>> {
-        answer::internal(
-            backend,
-            their_version,
-            prefix,
-            ours,
-            theirs,
-            keys,
-            stats,
-            grant,
-        )
-        .await
+        answer::internal(backend, their_version, prefix, ours, theirs, stats, grant).await
     }
 
     async fn ask(
         backend: &B,
-        keys: Option<&NetworkKeys>,
         account: &Ledger,
         prefix: ErasedPrefix,
         leading: Held,
@@ -276,7 +260,7 @@ impl<B: Backend<Node<Z>: Leaf>> AnsweringLevel<B> for Internal {
         let bytes = planned.bound::<B::Error>(prefix, leading);
         let need = planned.need::<B::Error>(prefix);
         let mut grant = account.invite(depth(prefix) + 1, bytes, need).await;
-        let built = answer::question(backend, keys, &mut grant, prefix, planned).await?;
+        let built = answer::question(backend, &mut grant, prefix, planned).await?;
         Ok((built, grant))
     }
 }
@@ -291,7 +275,6 @@ impl<B: Backend<Node<Z>: Leaf>> AnsweringLevel<B> for LeafParent {
 
     async fn answer(
         _backend: &B,
-        _keys: Option<&NetworkKeys>,
         their_version: &Version,
         stats: &Recorder,
         _prefix: ErasedPrefix,
@@ -310,7 +293,6 @@ impl<B: Backend<Node<Z>: Leaf>> AnsweringLevel<B> for LeafParent {
 
     async fn ask(
         _backend: &B,
-        _keys: Option<&NetworkKeys>,
         account: &Ledger,
         prefix: ErasedPrefix,
         leading: Held,
@@ -375,7 +357,6 @@ where
         let (mut queries, queries_rx) = initiator_root_query::<B>();
         let (returns, mut returns_rx) = initiator_root_return::<B>();
         let progress = self.progress;
-        let keys = self.keys();
 
         let responses = try_stream! {
             let root_scope = Prefix::new().erase();
@@ -386,7 +367,7 @@ where
             progress.wire(root_scope);
             let bound = ReplyBound::of(root_scope.height(), fan.len(), responder);
             let listing = Holding::OutgoingReplies.create(|| {
-                fan_listing(root_scope, &fan, keys.as_deref()).map(|listing| vec![Reaction::Query(listing)])
+                fan_listing(root_scope, &fan).map(|listing| vec![Reaction::Query(listing)])
             })
             .map_err(Error::Count)?;
             let record = charges::record(&mut grant, root_scope.height(), bound, fan.len());
@@ -451,7 +432,6 @@ where
         let assembling = backend.clone();
         let progress = self.progress;
         let account = self.ledger();
-        let keys = self.keys();
 
         let responses = try_stream! {
             let mut requests = requests;
@@ -504,7 +484,6 @@ where
                 root_scope,
                 ours,
                 theirs,
-                keys.as_deref(),
                 &stats,
                 &mut answer_grant,
             )
@@ -526,7 +505,6 @@ where
                         // children.
                         let (built, grant) = <Internal as AnsweringLevel<B>>::ask(
                             &backend,
-                            keys.as_deref(),
                             &account,
                             root_scope,
                             charges::held(&leading),
@@ -683,7 +661,6 @@ where
         let stats = self.stats.clone();
         let progress = self.progress;
         let account = self.ledger();
-        let keys = self.keys();
 
         try_stream! {
             let mut requests = requests;
@@ -752,7 +729,6 @@ where
                     let children = erased::ops::children_of(&backend, child_prefix, node).await?;
                     let (mut chunks, resolved) = L::answer(
                         &backend,
-                        keys.as_deref(),
                         &their_version,
                         &stats,
                         child_prefix,
@@ -781,7 +757,6 @@ where
                             Some(planned) => {
                                 let (built, grant) = L::ask(
                                     &backend,
-                                    keys.as_deref(),
                                     &account,
                                     child_prefix,
                                     charges::held(&leading),

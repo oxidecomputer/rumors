@@ -107,7 +107,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::counter::widen;
 use crate::message::MessageDepthLimit;
-use crate::network::NetworkKeys;
 use crate::tree::{
     mirror::streaming::{
         Backend, ErasedNode, Leaf, Node as _, Root,
@@ -118,7 +117,7 @@ use crate::tree::{
         stats::Recorder,
     },
     typed::{
-        ErasedPrefix, HashKey, Prefix,
+        ErasedPrefix, Prefix,
         height::{self, Height, S, UnderRoot, UnderUnderRoot, Z},
     },
 };
@@ -469,10 +468,6 @@ pub struct Handshaking<B: Backend<Node<Z>: Leaf>, State> {
     /// The endpoint's ledger, which admits and charges the walk's work against
     /// the endpoint's budget.
     ledger: Ledger,
-    /// The keys of the network whose tree this session reconciles, whose hash
-    /// key the digests this side lists and compares are cached under; `None`
-    /// only for a joining peer meeting another joining peer ([`hash_key`]).
-    keys: Option<Arc<NetworkKeys>>,
 }
 
 /// A stage that has been opened but has not yet sent its greeting.
@@ -599,23 +594,12 @@ pub struct Completing<B: Backend<Node<Z>: Leaf>> {
 }
 
 impl<B: Backend<Node<Z>: Leaf>> Handshaking<B, Start> {
-    /// Begin a session that lists and compares digests under `keys` and
-    /// advertises `target_message_size` in its greeting.
-    ///
-    /// `keys` must be the keys of the network whose tree `root` is, since every
-    /// node caches its digest under that network's hash key. They may be `None`
-    /// only when `root` is empty and its counterparty is joining too
-    /// ([`hash_key`]).
+    /// Begin a session that advertises `target_message_size` in its greeting.
     ///
     /// Its ledger admits what the library's default memory budget gives it at
     /// that target ([`Allowances::requested`]) until [`budget`](Self::budget)
     /// selects another.
-    pub fn start(
-        backend: B,
-        root: Root<B>,
-        keys: Option<Arc<NetworkKeys>>,
-        target_message_size: u64,
-    ) -> Self {
+    pub fn start(backend: B, root: Root<B>, target_message_size: u64) -> Self {
         let target = usize::try_from(target_message_size).unwrap_or(usize::MAX);
         let budget = Allowances::of::<B>(target).requested(crate::default::SYNC_MEMORY_BUDGET);
         Self {
@@ -625,7 +609,6 @@ impl<B: Backend<Node<Z>: Leaf>> Handshaking<B, Start> {
             target_message_size,
             stats: Recorder::default(),
             ledger: Ledger::new(budget.ledger, grant_bounds::<B::Erased, B::Error>()),
-            keys,
         }
     }
 
@@ -707,8 +690,7 @@ pub(crate) async fn greeting_fan<B: Backend<Node<Z>: Leaf>>(
     }
 }
 
-/// Derive the wire listing for a materialized fan, its digests those cached
-/// under the hash key of `keys` ([`Listed::of`]).
+/// Derive the wire listing for a materialized fan ([`Listed::of`]).
 ///
 /// In particular, the greeting and the initiator's opening question
 /// ([`Work::initiator_level`]) are paired positionally by the remote proxy.
@@ -722,38 +704,17 @@ pub(crate) async fn greeting_fan<B: Backend<Node<Z>: Leaf>>(
 ///
 /// Returns a [`CountError`] if the backend reports a count no node can have for
 /// any node of the fan ([`Listed::of`]).
-///
-/// # Panics
-///
-/// Panics if the fan is nonempty and `keys` is `None` ([`hash_key`]).
 pub(crate) fn fan_listing<E: ErasedNode>(
     scope: ErasedPrefix,
     fan: &[(u8, E)],
-    keys: Option<&NetworkKeys>,
 ) -> Result<Vec<Listed>, CountError> {
     // Collecting results into a vector cannot size it from the iterator,
     // which may stop early, so it would grow past the fan's length.
     let mut listing = Vec::with_capacity(fan.len());
     for (radix, node) in fan {
-        listing.push(Listed::of(scope, *radix, node, hash_key(keys))?);
+        listing.push(Listed::of(scope, *radix, node)?);
     }
     Ok(listing)
-}
-
-/// The key this side's digests are cached under: the hash key of `keys`, the
-/// keys of the tree the session reconciles.
-///
-/// Every digest a session lists or compares is of a node of this side's own
-/// tree, so a session over an empty tree asks for none.
-///
-/// # Panics
-///
-/// Panics if `keys` is `None`. Only a joining peer meeting another joining peer
-/// runs a session without keys, since neither holds a network secret, and its
-/// tree is empty: such a session never calls this.
-pub(crate) fn hash_key(keys: Option<&NetworkKeys>) -> &HashKey {
-    keys.expect("a session without keys has an empty tree, which lists and compares no digest")
-        .hash()
 }
 
 impl<B: Backend<Node<Z>: Leaf>> protocol::Connect<B> for Handshaking<B, Start> {
@@ -784,8 +745,7 @@ impl<B: Backend<Node<Z>: Leaf>> protocol::Connect<B> for Handshaking<B, Start> {
             // send, so an in-process participant carries the default.
             message_depth_limit: MessageDepthLimit::default().get(),
             target_message_size: self.target_message_size,
-            listing: fan_listing(Prefix::new().erase(), &fan, self.keys.as_deref())
-                .map_err(Error::Count)?,
+            listing: fan_listing(Prefix::new().erase(), &fan).map_err(Error::Count)?,
         };
         let next = Handshaking {
             backend: self.backend,
@@ -794,7 +754,6 @@ impl<B: Backend<Node<Z>: Leaf>> protocol::Connect<B> for Handshaking<B, Start> {
             target_message_size: self.target_message_size,
             stats: self.stats,
             ledger: self.ledger,
-            keys: self.keys,
         };
         Ok((greeting, next))
     }
@@ -815,7 +774,6 @@ impl<B: Backend<Node<Z>: Leaf>> protocol::CompleteConnect<B> for Handshaking<B, 
             target_message_size: self.target_message_size,
             stats: self.stats,
             ledger: self.ledger,
-            keys: self.keys,
         })
     }
 }
@@ -842,7 +800,7 @@ impl<B: Backend<Node<Z>: Leaf>> Handshaking<B, Connected<B>> {
         let Connected { peer, fan } = self.state;
         let ceiling = self.root.ceiling | &peer.version;
         let ledger = SupplyLedger::new(peer.messages);
-        let work = Work::new(self.backend, self.stats, self.ledger, self.keys);
+        let work = Work::new(self.backend, self.stats, self.ledger);
         Opening {
             peer_version: peer.version,
             ledger,

@@ -15,8 +15,10 @@
 //! the session's bytes can read the secret, just as they can read every message
 //! the provider supplies in the same session.
 //!
-//! Whoever holds the secret can compute leaf paths and subtree digests, and so
-//! could search for versions whose digests collide, or whose paths share long
+//! Subtree digests are unkeyed, so the secret lets nobody compute a digest
+//! that anyone else could not. What the secret protects is leaf placement:
+//! whoever holds it can
+//! compute leaf paths, and so could steer versions into long shared path
 //! prefixes that make gossip slower and costlier (`NetworkSecret` gives the
 //! argument). Where the transport is confidential, an observer of the transport
 //! cannot do that.

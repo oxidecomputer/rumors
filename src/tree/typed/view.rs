@@ -232,10 +232,10 @@ impl<H: Height> View<H> {
         self.node.version_bytes()
     }
 
-    /// The subtree's digest under `key` ([`untyped::View::hash`]).
+    /// The subtree's digest ([`untyped::View::hash`]).
     #[cfg(test)]
-    pub fn hash(&self, key: &super::HashKey) -> super::Hash {
-        self.untyped().hash(key)
+    pub fn hash(&self) -> super::Hash {
+        self.untyped().hash()
     }
 
     /// Walk every leaf beneath this view at `prefix`, in ascending path order,

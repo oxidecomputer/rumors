@@ -167,12 +167,8 @@ async fn claim_join_with_root(
     let local_root: streaming::Root<Local> = root.into();
     // The claimed root's leaves sit at the fixture secret's paths, so its
     // digests are listed under the fixture's keys.
-    let local = materialized::Handshaking::start(
-        Local,
-        local_root,
-        Some(NetworkKeys::fixture()),
-        default::TARGET_MESSAGE_SIZE as u64,
-    );
+    let local =
+        materialized::Handshaking::start(Local, local_root, default::TARGET_MESSAGE_SIZE as u64);
     let proxy = streaming_remote::Handshaking::start(
         Local,
         &mut end.read,

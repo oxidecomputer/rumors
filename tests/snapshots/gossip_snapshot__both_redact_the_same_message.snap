@@ -15,7 +15,7 @@ control item 1 (157 bytes) / greeting /
 24_0(<<{
     "listing": {
         140_0: [
-            h'2fd8b36399c79634d44ec3417b73cfb95881e94e84517cc656d85eda25a682bc',
+            h'73be69bf15dfd544010051785e7d190a7f01859c44deedd5dee17958f5a30165',
             0,
         ],
     },
@@ -47,7 +47,7 @@ control item 1 (157 bytes) / greeting /
 24_0(<<{
     "listing": {
         140_0: [
-            h'2fd8b36399c79634d44ec3417b73cfb95881e94e84517cc656d85eda25a682bc',
+            h'73be69bf15dfd544010051785e7d190a7f01859c44deedd5dee17958f5a30165',
             0,
         ],
     },

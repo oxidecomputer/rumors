@@ -8,7 +8,7 @@ use before::Span;
 
 use crate::{Version, causally, message::Message};
 
-use super::hash::{Hash, HashKey, PATH_LEN};
+use super::hash::{Hash, PATH_LEN};
 use super::height::{self, Height, S, Z};
 use super::prefix::Prefix;
 use super::untyped;
@@ -251,17 +251,15 @@ impl<H: Height> Node<H> {
         self.inner.max_bound_bytes()
     }
 
-    /// The memoized digest of this subtree under `key`, the hash key of the
-    /// network whose tree holds it; see [`untyped::Node::hash`].
-    pub fn hash(&self, key: &HashKey) -> Hash {
-        self.inner.hash(key)
+    /// The memoized digest of this subtree; see [`untyped::Node::hash`].
+    pub fn hash(&self) -> Hash {
+        self.inner.hash()
     }
 
-    /// Whether `self` and `other`, at this height in trees of the network whose
-    /// hash key is `key`, hold the same version set; see
-    /// [`untyped::Node::same`].
-    pub fn same(&self, other: &Self, key: &HashKey) -> bool {
-        self.inner.same(&other.inner, key)
+    /// Whether `self` and `other`, at this height, hold the same version set;
+    /// see [`untyped::Node::same`].
+    pub fn same(&self, other: &Self) -> bool {
+        self.inner.same(&other.inner)
     }
 }
 
@@ -358,12 +356,12 @@ impl Node<height::Root> {
         untyped::Range::root(node.map(|node| &node.inner), query)
     }
 
-    /// The observable digest of a possibly-absent root under `key`.
+    /// The observable digest of a possibly-absent root.
     #[cfg(any(test, feature = "test-internals"))]
-    pub fn root_hash(node: Option<&Root>, key: &HashKey) -> Hash {
+    pub fn root_hash(node: Option<&Root>) -> Hash {
         // An absent root is the empty tree, which hashes as a prefixless
         // branch with no children at the root's height
-        // ([`HashKey::empty_root`]), not as the all-zero default.
-        node.map_or_else(|| key.empty_root(), |node| node.hash(key))
+        // ([`Hash::empty_root`]), not as the all-zero default.
+        node.map_or_else(Hash::empty_root, Node::hash)
     }
 }

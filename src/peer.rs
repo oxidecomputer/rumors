@@ -173,15 +173,10 @@ impl SessionSizing {
     pub(crate) fn start(
         self,
         root: tree::Root,
-        keys: Option<Arc<NetworkKeys>>,
     ) -> materialized::Handshaking<Local, materialized::Start> {
         let limits = self.limits();
-        let walk = materialized::Handshaking::start(
-            Local,
-            root.into(),
-            keys,
-            widen(limits.target.bytes()),
-        );
+        let walk =
+            materialized::Handshaking::start(Local, root.into(), widen(limits.target.bytes()));
         #[cfg(any(test, feature = "test-internals"))]
         if self.sync_memory_budget == MemoryBudget::Serial {
             return walk.serial();

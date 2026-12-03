@@ -7,7 +7,6 @@ use super::{LeafRequest, charges};
 
 use crate::{
     Version,
-    network::NetworkKeys,
     tree::{
         mirror::streaming::{
             Backend, ErasedNode, FAN, Leaf,
@@ -16,7 +15,7 @@ use crate::{
             holding::Holding,
             ledger::{Charge, ReplyBound, buffer},
             materialized::{
-                Error, Query, Resolve, Violation, fan_listing, hash_key,
+                Error, Query, Resolve, Violation, fan_listing,
                 unknown::{known, unknown},
             },
             message::{Carried, Grandchildren, LaterMatches, Listed},
@@ -316,14 +315,12 @@ impl Held {
 /// The plan is charged out of `grant`, the answer's own.
 // The arguments are the answer's inputs, one per concern; bundling them
 // into a struct would only rename the arity.
-#[allow(clippy::too_many_arguments)]
 pub(super) async fn internal<B>(
     backend: &B,
     their_version: &Version,
     prefix: ErasedPrefix,
     ours: Vec<(u8, B::Erased)>,
     theirs: Vec<Listed>,
-    keys: Option<&NetworkKeys>,
     stats: &Recorder,
     grant: &mut Charge,
 ) -> Result<Answer<B::Erased, Question<B::Erased>>, Error<B::Error>>
@@ -344,10 +341,10 @@ where
         .merge_join_by(theirs, |(ours, _), theirs| ours.cmp(&theirs.radix))
     {
         match pair {
-            // Replicas compare their cached digests directly: both are MACs
-            // under the network's hash key.
+            // Replicas compare their cached digests directly: both digest the
+            // same canonical layout.
             EitherOrBoth::Both((radix, node), theirs)
-                if node.hash(&prefix.push(radix), hash_key(keys)) == theirs.hash =>
+                if node.hash(&prefix.push(radix)) == theirs.hash =>
             {
                 matches.plan(&mut planned, radix);
                 resolved.push((radix, Resolve::Ready(Some(node))));
@@ -465,7 +462,6 @@ pub(super) type Built<E, Q> = (Reaction<E>, Q, Carried);
 /// ([`holding`](crate::tree::mirror::streaming::holding)).
 pub(super) async fn question<B>(
     backend: &B,
-    keys: Option<&NetworkKeys>,
     grant: &mut Charge,
     prefix: ErasedPrefix,
     question: Question<B::Erased>,
@@ -490,7 +486,7 @@ where
         Question::Request { radix, theirs } => (prefix.push(radix), None, Vec::new(), theirs),
     };
     let reaction = Holding::OutgoingReplies
-        .create(|| fan_listing(child, &ours, keys).map(Reaction::Query))
+        .create(|| fan_listing(child, &ours).map(Reaction::Query))
         .map_err(Error::Count)?;
     let bound = ReplyBound::of(child.height(), ours.len(), theirs);
     let record = charges::record(grant, child.height(), bound, ours.len());

@@ -65,7 +65,7 @@ use crate::{
             byte_set::ByteSet, convert::Convert, materialized, ops,
         },
         typed::{
-            ErasedPrefix, Hash, HashKey, Path, Prefix,
+            ErasedPrefix, Hash, Path, Prefix,
             height::{self, Height, S, Z},
         },
     },
@@ -271,13 +271,13 @@ impl<E: ErasedNode> ErasedNode for ChargedNode<E> {
         self.inner().span()
     }
 
-    fn hash(&self, at: &ErasedPrefix, key: &HashKey) -> Hash {
-        self.inner().hash(at, key)
+    fn hash(&self, at: &ErasedPrefix) -> Hash {
+        self.inner().hash(at)
     }
 
     /// Read the wrapped node's listing summary.
-    fn summary(&self, at: &ErasedPrefix, key: &HashKey) -> Summary {
-        self.inner().summary(at, key)
+    fn summary(&self, at: &ErasedPrefix) -> Summary {
+        self.inner().summary(at)
     }
 
     fn len(&self) -> usize {
@@ -848,23 +848,15 @@ where
     // includes them and any later handles held by either endpoint.
     ledger::reset_peak();
 
-    // Both corpora are fixture trees, so both sessions, and the
-    // convergence check below, digest under the fixture keys.
-    let keys = crate::network::NetworkKeys::fixture();
     let client = materialized::Handshaking::start(
         charged.clone(),
         left,
-        Some(Arc::clone(&keys)),
         widen(default::TARGET_MESSAGE_SIZE),
     )
     .budget(budget);
-    let server = materialized::Handshaking::start(
-        charged,
-        right,
-        Some(Arc::clone(&keys)),
-        widen(default::TARGET_MESSAGE_SIZE),
-    )
-    .budget(budget);
+    let server =
+        materialized::Handshaking::start(charged, right, widen(default::TARGET_MESSAGE_SIZE))
+            .budget(budget);
     let (ours, theirs) = streaming::mirror(client, server)
         .await
         .unwrap_or_else(|error| fail(&format!("the conformance session reconciles: {error:?}")));
@@ -882,14 +874,13 @@ where
             .skip(omitted)
             .chain(&left_tail)
             .chain(&right_tail),
-        &keys,
     )
     .await;
     let root = Prefix::<height::Root>::new().erase();
     let digest = ours
         .root
         .clone()
-        .map(|root_node| Charged::<B>::erase(root_node).hash(&root, keys.hash()));
+        .map(|root_node| Charged::<B>::erase(root_node).hash(&root));
 
     // Convergence is agreement on one root; completeness is that root
     // holding the corpora's union less the redacted messages, which
@@ -901,7 +892,7 @@ where
             let right_root = Charged::<B>::erase(right_root);
             let root = Prefix::<height::Root>::new().erase();
             (
-                left_root.hash(&root, keys.hash()) == right_root.hash(&root, keys.hash()),
+                left_root.hash(&root) == right_root.hash(&root),
                 left_root.len(),
             )
         }
@@ -934,15 +925,12 @@ where
     peak
 }
 
-/// The root digest the in-memory backend computes for `messages` under `keys`,
-/// each message at its fixture path.
+/// The root digest the in-memory backend computes for `messages`, each message
+/// at its fixture path.
 ///
 /// Replicas on different backends reconcile by comparing digests, so a
 /// conforming backend reaches this digest for the same messages.
-async fn reference_digest<'a>(
-    messages: impl Iterator<Item = &'a (Version, u64)>,
-    keys: &crate::network::NetworkKeys,
-) -> Hash {
+async fn reference_digest<'a>(messages: impl Iterator<Item = &'a (Version, u64)>) -> Hash {
     let mut leaves = Vec::new();
     for (version, payload) in messages {
         let leaf =
@@ -960,7 +948,7 @@ async fn reference_digest<'a>(
         .await
         .unwrap_or_else(|| fail("the reference messages assemble a root"))
         .unwrap_or_else(|never| match never {});
-    Local::erase(root).hash(&Prefix::<height::Root>::new().erase(), keys.hash())
+    Local::erase(root).hash(&Prefix::<height::Root>::new().erase())
 }
 
 /// Drain one corpus's bulk leaf walk from the root so the walk's checks run.

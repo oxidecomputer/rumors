@@ -6,10 +6,9 @@ use proptest::prelude::*;
 
 use super::{CountError, Listed};
 use crate::Version;
-use crate::network::NetworkKeys;
 use crate::tree::mirror::streaming::{ErasedNode, byte_set::ByteSet};
 use crate::tree::typed::{
-    ErasedPrefix, Hash, HashKey, Prefix,
+    ErasedPrefix, Hash, Prefix,
     untyped::memo_census::{self, Work},
 };
 
@@ -29,7 +28,7 @@ impl ErasedNode for Counted {
     }
 
     /// The default digest: listing copies it unread.
-    fn hash(&self, _: &ErasedPrefix, _: &HashKey) -> Hash {
+    fn hash(&self, _: &ErasedPrefix) -> Hash {
         Hash::default()
     }
 
@@ -77,7 +76,6 @@ proptest! {
             Prefix::new().erase(),
             radix,
             &Counted { children, grandchildren },
-            NetworkKeys::fixture().hash(),
         );
         if children > 256 {
             prop_assert_eq!(listed, Err(CountError::Children(children)));
@@ -107,8 +105,8 @@ fn root_fan(
 }
 
 proptest! {
-    /// A listing carries each listed node's own digest at its coordinate,
-    /// under the tree's hash key, and listing a fan whose memos are warm
+    /// A listing carries each listed node's own digest at its coordinate, and
+    /// listing a fan whose memos are warm
     /// computes a digest only for a node viewed from inside its compressed
     /// path.
     ///
@@ -120,7 +118,6 @@ proptest! {
     fn a_listing_carries_each_node_s_cached_digest(
         root in crate::tree::arb::arb_tree_root(0, 2..64),
     ) {
-        let keys = NetworkKeys::fixture();
         let peeled = usize::from(root.node.as_ref().is_some_and(|node| {
             node.clone().into_untyped().compressed_prefix_len() > 0
         }));
@@ -129,14 +126,13 @@ proptest! {
         // Reading every digest warms the memos, as publication does.
         let expected: Vec<Hash> = fan
             .iter()
-            .map(|(radix, node)| node.hash(&at(*radix), keys.hash()))
+            .map(|(radix, node)| node.hash(&at(*radix)))
             .collect();
 
         let before = memo_census::read(Work::Hash);
         let listing = crate::tree::mirror::streaming::materialized::fan_listing(
             Prefix::new().erase(),
             &fan,
-            Some(&keys),
         )
             .expect("the in-memory backend keeps every count in range");
         let computed = memo_census::read(Work::Hash) - before;

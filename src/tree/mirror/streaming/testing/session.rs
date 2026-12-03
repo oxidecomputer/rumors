@@ -131,18 +131,8 @@ where
     let [a_budget, b_budget] = budgets;
     let codec = PayloadCodec::new::<T>(MessageDepthLimit::default());
     let size = default::TARGET_MESSAGE_SIZE as u64;
-    let a_walk = a_budget.apply(Handshaking::start(
-        Local,
-        a.into(),
-        Some(crate::network::NetworkKeys::fixture()),
-        size,
-    ));
-    let b_walk = b_budget.apply(Handshaking::start(
-        Local,
-        b.into(),
-        Some(crate::network::NetworkKeys::fixture()),
-        size,
-    ));
+    let a_walk = a_budget.apply(Handshaking::start(Local, a.into(), size));
+    let b_walk = b_budget.apply(Handshaking::start(Local, b.into(), size));
     let ledgers = [a_walk.ledger(), b_walk.ledger()];
     let outcome = run_to_quiescence(async move {
         let a_proxy = RemoteHandshaking::start(

@@ -22,7 +22,7 @@ use crate::{
             byte_set::ByteSet, convert::Convert, with_kind_capacity,
         },
         typed::{
-            self, ErasedPrefix, Hash, HashKey, Path, Prefix,
+            self, ErasedPrefix, Hash, Path, Prefix,
             height::{Height, S, Z},
         },
     },
@@ -376,15 +376,15 @@ impl<E: ErasedNode> ErasedNode for MaterializedNode<E> {
     }
 
     /// Read the wrapped node's digest, flipped as [`DIGEST_FLIP`] says.
-    fn hash(&self, at: &ErasedPrefix, key: &HashKey) -> Hash {
-        reported(self.inner.hash(at, key))
+    fn hash(&self, at: &ErasedPrefix) -> Hash {
+        reported(self.inner.hash(at))
     }
 
     /// Read the wrapped node's summary, its digest flipped as
     /// [`hash`](ErasedNode::hash) flips it and its child count skewed as
     /// [`child_count`](ErasedNode::child_count) skews it.
-    fn summary(&self, at: &ErasedPrefix, key: &HashKey) -> Summary {
-        let summary = self.inner.summary(at, key);
+    fn summary(&self, at: &ErasedPrefix) -> Summary {
+        let summary = self.inner.summary(at);
         Summary {
             hash: reported(summary.hash),
             child_count: summary.child_count + CHILDREN_SKEW.get(),

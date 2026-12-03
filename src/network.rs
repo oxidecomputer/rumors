@@ -2,17 +2,16 @@
 //!
 //! Every network has a 128-bit secret, drawn when it is
 //! [`seed`](crate::Peer::seed)ed and held by each of its peers. One key
-//! schedule ([`NetworkKeys`]) derives three values from the secret: the
-//! network's public identifier; the key of the hash that places every message
-//! in the network's content tree (the tree's `PathKey`); and the key of the
-//! hash that digests every subtree of that tree, the digests gossip lists and
-//! compares (the tree's `HashKey`). These two keys ensure that a party who
-//! hasn't joined the network canot predict where a future message will sit in
-//! the tree or what any subtree's digest will be; the tree's `Hash` says why
-//! the digests are keyed. A peer only sends the secret out encrypted, to an
-//! authenticated peer, in the item a provider sends a joining peer (the
-//! mirror's `secret` module). It is never printed: [`NetworkSecret`]'s `Debug`
-//! redacts it, and it has no `Display`.
+//! schedule ([`NetworkKeys`]) derives two values from the secret: the network's
+//! public identifier, and the key of the hash that places every message in the
+//! network's content tree (the tree's `PathKey`). The path key ensures that a
+//! party who hasn't joined the network cannot predict where a future message
+//! will sit in the tree; [`NetworkSecret`] says why that matters. The digests
+//! gossip lists and compares are unkeyed (the tree's `Hash`). A peer sends the
+//! secret only to a joining peer, in the item a provider sends it (the mirror's
+//! `secret` module), which is exactly as confidential as the transport that
+//! carries it. It is never printed: [`NetworkSecret`]'s `Debug` redacts it, and
+//! it has no `Display`.
 //!
 //! Everything publicly accessible from the API speaks in terms of the
 //! [`Network`] identifier instead, which reveals nothing about the secret or
@@ -27,10 +26,10 @@
 //! the choice of algorithms. The choice of cryptography is intentionally
 //! bog-standard:
 //!
-//! - HMAC-SHA-256 (FIPS 198-1) for leaf paths, and, truncated to 16 bytes (SP
-//!   800-107), for the subtree digests gossip compares;
+//! - HMAC-SHA-256 (FIPS 198-1) for leaf paths;
+//! - SHA-256 (FIPS 180-4) for the subtree digests gossip compares;
 //! - HKDF with SHA-256 (RFC 5869, SP 800-56C) for the key schedule that derives
-//!   both of those keys and the network identifier from the secret;
+//!   the path key and the network identifier from the secret;
 //! - SHA3-256 (FIPS 202) for the bookmark's integrity checksum.
 //!
 //! Randomness (the secret) comes from the operating system's generator, read
@@ -51,16 +50,13 @@ use serde::Serializer;
 use sha2::Sha256;
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
-use crate::tree::typed::{HMAC_KEY_LEN, HashKey, PathKey};
+use crate::tree::typed::{HMAC_KEY_LEN, PathKey};
 
 /// Bytes in one network identifier, and in one network secret.
 pub(crate) const NETWORK_BYTES: usize = 16;
 
 /// The key schedule's info label for the leaf-path key ([`NetworkKeys`]).
 const PATH_KEY_LABEL: &[u8] = b"rumors path key";
-
-/// The key schedule's info label for the tree hash key ([`NetworkKeys`]).
-const HASH_KEY_LABEL: &[u8] = b"rumors tree hash key";
 
 /// The key schedule's info label for the network identifier ([`NetworkKeys`]).
 const NETWORK_ID_LABEL: &[u8] = b"rumors network id";
@@ -146,26 +142,30 @@ impl fmt::Display for Network {
 }
 
 /// A network's 128-bit secret: the input from which its key schedule
-/// ([`NetworkKeys`]) derives the keys of its leaf paths and tree digests, and
-/// its public [`Network`] identifier.
+/// ([`NetworkKeys`]) derives the key of its leaf paths, and its public
+/// [`Network`] identifier.
 ///
-/// Both are keyed because versions by themselves are predictable and do not
-/// vary by network. A version is a deterministic function of the network's
-/// causal history, so anyone who can infer that history, and could
-/// theoretically compute the digests replicas compare, search offline for two
-/// version sets whose digests collide, and then potentially steer when peers
-/// insert and gossip until those versions arise. Gossip between peers stops
-/// comparing subtrees when their digests match, so any collision would silently
-/// delete the messages beneath it. Every tree digest is therefore a MAC under a
-/// key derived from the secret, so nobody without the secret can predict a hash
-/// that a legitimate peer has not yet constructed.
+/// Leaf paths are keyed because versions are predictable. A version is a
+/// deterministic function of the network's causal history, so anyone who can
+/// infer that history and could compute paths could search offline for versions
+/// whose paths share a long prefix, then steer when peers insert and gossip
+/// until those versions arise. Two paths that agree in their first `k` bytes
+/// take about 2^(4k) evaluations to find, so eight shared bytes cost about 2³².
+/// Each shared byte puts the leaves beneath it one level deeper in the tree,
+/// and gossip spends one more round of digest comparisons per level before it
+/// reaches what differs there, up to the path's 32 bytes. This attack does not
+/// corrupt the contents of the set, but it makes gossip slower and costlier.
+/// Without the secret, nobody can compute a leaf's path before a peer places a
+/// leaf, so no adversary outside the network can perform this search.
 ///
-/// This is defense-in-depth against the possibility of an adversary who can
-/// grind full-width hashes, which is believed to be impossible. It is left in
-/// place because keying hashes by a distinct network secret ensures that leaves
-/// from distinct networks occupy distinct paths, a desirable property in and of
-/// itself, regardless of whether the currently configured Merkle hash width
-/// permits such a collision-steering attack.
+/// Any per-network key would also place identical versions of distinct networks
+/// at unrelated paths; a public one would do that equally well. The key is
+/// secret to rule out the search above.
+///
+/// As a result, we want to keep the secret as confidential as the transport
+/// allows. Nothing stores it: a bookmark names each network by its public
+/// identifier, and a restarted peer learns the secret again from the provider
+/// it joins through.
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) struct NetworkSecret([u8; NETWORK_BYTES]);
 
@@ -192,7 +192,7 @@ impl NetworkSecret {
     pub(crate) const FIXTURE: NetworkSecret = NetworkSecret([0x5e; NETWORK_BYTES]);
 
     /// Draws a fresh random secret from `rng`, which must be a cryptographic
-    /// generator: the secret keys every leaf path and tree digest, so a
+    /// generator: the secret keys every leaf path, so a
     /// predictable one re-enables the offline search that keying rules out.
     ///
     /// A secret whose identifier would be the joining placeholder
@@ -240,9 +240,8 @@ impl fmt::Debug for NetworkSecret {
 
 /// A network's secret together with everything derived from it.
 ///
-/// This caches the keyed hash that places leaves ([`PathKey`]), the keyed hash
-/// that digests the content tree ([`HashKey`]), and the public [`Network`]
-/// identifier, so they are not recomputed.
+/// This caches the keyed hash that places leaves ([`PathKey`]) and the public
+/// [`Network`] identifier, so they are not recomputed.
 ///
 /// # Key schedule
 ///
@@ -253,10 +252,9 @@ impl fmt::Debug for NetworkSecret {
 /// | Value                                | Info label               | Bytes |
 /// |--------------------------------------|--------------------------|-------|
 /// | the leaf-path key ([`PathKey`])      | `"rumors path key"`      | 32    |
-/// | the tree hash key ([`HashKey`])      | `"rumors tree hash key"` | 32    |
 /// | the network identifier ([`Network`]) | `"rumors network id"`    | 16    |
 ///
-/// Each HMAC key is one SHA-256 output, the shortest key RFC 2104 recommends
+/// The path key is one SHA-256 output, the shortest key RFC 2104 recommends
 /// for HMAC-SHA-256.
 ///
 /// The extract step takes no salt, which RFC 5869 defines as a salt of 32 zero
@@ -266,17 +264,14 @@ impl fmt::Debug for NetworkSecret {
 ///
 /// HKDF guarantees that values expanded under distinct info labels are
 /// independent pseudorandom keys. Therefore, publishing the [`Network`]
-/// identifier reveals nothing about the secret or either derived hash key. That
-/// is: whoever reads the identifier is no closer to computing a path or a
-/// compared digest than one who never saw it.
+/// identifier reveals nothing about the secret or the path key. That is:
+/// whoever reads the identifier is no closer to computing a path than one who
+/// never saw it.
 pub(crate) struct NetworkKeys {
     /// The secret every other field is derived from.
     secret: NetworkSecret,
     /// The keyed hash that places the network's leaves.
     path: PathKey,
-    /// The keyed hash that digests the network's content tree, whose digests
-    /// gossip lists and compares.
-    hash: HashKey,
     /// The network's public identifier.
     network: Network,
 }
@@ -288,7 +283,6 @@ impl NetworkKeys {
         let schedule = KeySchedule::extract(&secret);
         Self {
             path: PathKey::new(&schedule.expand::<HMAC_KEY_LEN>(PATH_KEY_LABEL)),
-            hash: HashKey::new(&schedule.expand::<HMAC_KEY_LEN>(HASH_KEY_LABEL)),
             network: schedule.network(),
             secret,
         }
@@ -312,12 +306,6 @@ impl NetworkKeys {
     /// The keyed hash that places the network's leaves.
     pub(crate) fn path(&self) -> &PathKey {
         &self.path
-    }
-
-    /// The keyed hash that digests the network's content tree, whose digests
-    /// gossip lists and compares.
-    pub(crate) fn hash(&self) -> &HashKey {
-        &self.hash
     }
 
     /// The network's public identifier.
@@ -352,7 +340,8 @@ impl fmt::Debug for NetworkKeys {
 ///
 /// The pseudorandom key is a function of the secret, so its HMAC state is
 /// cleared when the schedule drops, through the `zeroize` support of the `hmac`
-/// and `sha2` crates, the same best-effort hygiene as [`NetworkSecret`]'.
+/// and `sha2` crates, as the same best-effort hygiene as [`NetworkSecret`]'s
+/// own.
 struct KeySchedule(Hkdf<Sha256>);
 
 impl KeySchedule {

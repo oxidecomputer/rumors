@@ -35,7 +35,7 @@ use crate::{
             },
         },
         typed::{
-            self, Hash, HashKey, Prefix,
+            self, Hash, Prefix,
             height::{Root, UnderRoot},
         },
     },
@@ -84,7 +84,7 @@ fn parked_supply_reply_holds_handles_not_subtrees() {
     let children: Vec<(u8, typed::Node<UnderRoot>)> = root.into_children().into_iter().collect();
     let expected: Vec<(u8, Hash, usize)> = children
         .iter()
-        .map(|(radix, node)| (*radix, node.hash(&HashKey::fixture()), node.len()))
+        .map(|(radix, node)| (*radix, node.hash(), node.len()))
         .collect();
     assert!(
         expected.len() <= FAN,
@@ -158,7 +158,7 @@ fn parked_supply_reply_holds_handles_not_subtrees() {
                 assert_eq!(actual, radix);
                 let at = Prefix::<Root>::new().push(*actual).erase();
                 assert_eq!(
-                    node.hash(&at, &HashKey::fixture()),
+                    node.hash(&at),
                     *hash,
                     "assembled custody matches the source"
                 );

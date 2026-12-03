@@ -15,7 +15,7 @@ use crate::tree::typed::untyped::{
     memo_census::{self, Work},
 };
 
-use super::{MAX_TEST_DEPTH, TREE_LEAF_BUDGET, arb_tree, key};
+use super::{MAX_TEST_DEPTH, TREE_LEAF_BUDGET, arb_tree};
 
 /// Children as reassembly takes them: views at ascending radices.
 type Listing = Vec<(u8, View)>;
@@ -47,14 +47,14 @@ fn nodes(listing: &Listing) -> Fan {
         .collect()
 }
 
-/// The hash of the subtree reassembly returned, if any, under the fixture key.
+/// The hash of the subtree reassembly returned, if any.
 fn hash_of(view: Option<&View>) -> Option<crate::tree::typed::Hash> {
-    view.map(|view| view.hash(&key()))
+    view.map(|view| view.hash())
 }
 
-/// The hash of a node, if any, under the fixture key.
+/// The hash of a node, if any.
 fn node_hash(node: Option<&Node>) -> Option<crate::tree::typed::Hash> {
-    node.map(|node| node.hash(&key()))
+    node.map(|node| node.hash())
 }
 
 /// A leaf at `version`, under a path of zero bytes reaching `height`: a node
@@ -290,7 +290,7 @@ proptest! {
         edits in vec(arb_edit(), 1..4),
     ) {
         // Published trees are warm: what seeding reads of the original side.
-        tree.hash(&key());
+        tree.hash();
         tree.version_bytes();
         let listings = listings(tree);
         let (view, listing) = &listings[pick.index(listings.len())];

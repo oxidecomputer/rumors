@@ -8,11 +8,7 @@ use tinyvec::ArrayVec;
 use before::Span;
 
 use super::hash::PATH_LEN;
-use crate::{
-    Version,
-    message::Message,
-    tree::typed::{Hash, HashKey},
-};
+use crate::{Version, message::Message, tree::typed::Hash};
 
 pub mod fan;
 mod iter;
@@ -210,25 +206,10 @@ struct NodeInner {
     /// allocation for compressed nodes, at the cost of a larger node body.
     prefix: ArrayVec<[u8; PATH_LEN]>,
     /// Subtree digest as seen from the top of `prefix`, computed on first use
-    /// under the hash key of the network whose tree holds the node
     /// ([`Node::hash`]).
     ///
     /// Both leaves and branches cache it. Cloning preserves the cached value;
     /// changing either `prefix` or `body` must clear it.
-    ///
-    /// # One key per cache
-    ///
-    /// The memo records no key, so every read must pass the key it was filled
-    /// under. Every digest accessor takes the key from the tree that holds the
-    /// node, and a node is reachable only from trees of one network: a tree's
-    /// clones share its keys, [`Tree::join`] merges only trees with equal keys,
-    /// a session lists and compares digests under the keys of the tree it
-    /// reconciles and returns its nodes into that tree, and a joining peer's
-    /// tree holds nothing until the session that fills it under the keys it
-    /// received. Independently seeded networks never interact, so no node is
-    /// shared between two networks' trees.
-    ///
-    /// [`Tree::join`]: crate::tree::Tree::join
     hash: OnceLock<Hash>,
     /// The leaf or branch stored beneath the prefix.
     body: Body,
@@ -419,26 +400,24 @@ impl Shape<'_> {
         self.body.height() + self.prefix.len()
     }
 
-    /// The subtree's digest under `key`, computed rather than read from any
-    /// memo ([`Node::hash`] gives the convention).
+    /// The subtree's digest, computed rather than read from any memo
+    /// ([`Node::hash`] gives the convention).
     ///
     /// The preimage commits the shape's own height ([`height`](Self::height)),
     /// and each child contributes its memoized digest, which commits the
     /// child's height, one level below the body.
-    fn hash(self, key: &HashKey) -> Hash {
+    fn hash(self) -> Hash {
         memo_census::record(Work::Hash);
         // The preimage takes the prefix in path order, shallowest byte
         // first, while storage is shallowest-last, so reverse into a stack
         // buffer (a compressed span never exceeds the 32-byte path).
         let prefix: ArrayVec<[u8; PATH_LEN]> = self.prefix.iter().rev().copied().collect();
         match self.body {
-            Body::Leaf { .. } => key.leaf(self.height(), &prefix),
-            Body::Branch { children, .. } => key.branch(
+            Body::Leaf { .. } => Hash::leaf(self.height(), &prefix),
+            Body::Branch { children, .. } => Hash::branch(
                 self.height(),
                 &prefix,
-                children
-                    .iter()
-                    .map(|(radix, child)| (radix, child.hash(key))),
+                children.iter().map(|(radix, child)| (radix, child.hash())),
             ),
         }
     }
@@ -815,25 +794,20 @@ impl Node {
         Arc::ptr_eq(&self.inner, &other.inner)
     }
 
-    /// The digest of the subtree rooted at this node under `key`, as observed
-    /// from the top of its compressed prefix.
+    /// The digest of the subtree rooted at this node, as observed from the top
+    /// of its compressed prefix.
     ///
     /// The digest is computed lazily on first call and memoized, so the first
     /// read of a freshly-built subtree is `O(nodes)` — one preimage and one
-    /// HMAC-SHA-256 pass per node — and every read thereafter is an `O(1)`
-    /// field load. The convention (see [`HashKey::leaf`] and
-    /// [`HashKey::branch`]): a single preimage commits the node's kind, the
+    /// SHA-256 pass per node — and every read thereafter is an `O(1)` field
+    /// load. The convention (see [`Hash::leaf`] and [`Hash::branch`]): a
+    /// single preimage commits the node's kind, the
     /// height of its top, its compressed prefix in path order, and, for a
     /// branch, its children as ascending `radix ‖ hash` records. Digest
     /// agreement between differently-built trees rests on the tree's canonical
-    /// shape; see [`HashKey::branch`]'s canonicity section.
-    ///
-    /// `key` must be the hash key of the network whose tree holds this node:
-    /// the memo is filled under the first key passed and records none
-    /// ([`NodeInner`]'s `hash` gives the argument that every caller passes the
-    /// same one).
-    pub fn hash(&self, key: &HashKey) -> Hash {
-        *self.inner.hash.get_or_init(|| self.shape().hash(key))
+    /// shape; see [`Hash::branch`]'s canonicity section.
+    pub fn hash(&self) -> Hash {
+        *self.inner.hash.get_or_init(|| self.shape().hash())
     }
 
     /// This node's whole compressed path over its body.
@@ -1282,9 +1256,8 @@ impl Certifier {
 
 /// Compare replicated version sets.
 impl Node {
-    /// Whether `self` and `other`, at the same trie position in trees of the
-    /// network whose hash key is `key`, hold the same version set, without
-    /// walking equal shared subtrees.
+    /// Whether `self` and `other`, at the same trie position, hold the same
+    /// version set, without walking equal shared subtrees.
     ///
     /// Shared backing settles equality with no hashing (and even cold): the
     /// common case for forked or cloned trees and the subtrees they share.
@@ -1293,8 +1266,8 @@ impl Node {
     /// and content equality, because no two messages ever share a version.
     /// (Same-version leaves with different payloads would compare equal;
     /// producing such a pair takes an already-fatal linearity violation.)
-    pub fn same(&self, other: &Self, key: &HashKey) -> bool {
-        self.ptr_eq(other) || self.hash(key) == other.hash(key)
+    pub fn same(&self, other: &Self) -> bool {
+        self.ptr_eq(other) || self.hash() == other.hash()
     }
 }
 
