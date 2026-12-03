@@ -39,7 +39,7 @@ use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use serde::{Deserialize, Serialize};
-use sha3::{Digest, Sha3_256};
+use sha2::{Digest, Sha256};
 
 use crate::point::{
     Connection, Link, Point, Replicas, Settings, TcpBuffers, Transport, UNLIMITED_BUDGET, switch,
@@ -616,7 +616,7 @@ impl Shard {
     /// kind, and repetition, the same on every host, picks one shard of
     /// `count`.
     pub fn owns(&self, session: &Session) -> bool {
-        let mut hasher = Sha3_256::new();
+        let mut hasher = Sha256::new();
         hasher.update(session.point.key().as_bytes());
         hasher.update(format!("{:?}/{}", session.kind, session.repetition).as_bytes());
         let digest = hasher.finalize();

@@ -27,10 +27,10 @@
 //! bog-standard:
 //!
 //! - HMAC-SHA-256 (FIPS 198-1) for leaf paths;
-//! - SHA-256 (FIPS 180-4) for the subtree digests gossip compares;
+//! - SHA-256 (FIPS 180-4) for the subtree digests gossip compares, and for the
+//!   bookmark's integrity checksum;
 //! - HKDF with SHA-256 (RFC 5869, SP 800-56C) for the key schedule that derives
-//!   the path key and the network identifier from the secret;
-//! - SHA3-256 (FIPS 202) for the bookmark's integrity checksum.
+//!   the path key and the network identifier from the secret.
 //!
 //! Randomness (the secret) comes from the operating system's generator, read
 //! through `getrandom` on every draw; a FIPS validated deployment would supply

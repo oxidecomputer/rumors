@@ -43,7 +43,7 @@ use rand::{Rng, RngExt};
 use rumors::{Join, Peer, PeerBuilder, Snapshot, Version};
 use serde::{Deserialize, Serialize};
 use serde_bytes::ByteBuf;
-use sha3::{Digest, Sha3_256};
+use sha2::{Digest, Sha256};
 use tokio::io::{AsyncBufRead, AsyncWrite, BufReader, duplex, split};
 
 use crate::point::{Point, SideSettings};
@@ -84,7 +84,7 @@ pub struct BuildReport {
     pub redrawn_above_cap: u64,
     /// Size draws redrawn because they rounded to no bytes.
     pub redrawn_below_one_byte: u64,
-    /// SHA3-256 of side B's live set, which side B's joined copy must
+    /// SHA-256 of side B's live set, which side B's joined copy must
     /// reproduce.
     pub b_fingerprint: [u8; 32],
     /// Wall seconds spent building.
@@ -239,12 +239,12 @@ fn ranked_versions(snapshot: &Snapshot<Payload>) -> Vec<Version> {
     versions
 }
 
-/// SHA3-256 over the live set of `snapshot`: each message's CBOR-encoded
+/// SHA-256 over the live set of `snapshot`: each message's CBOR-encoded
 /// version and its contents, in [`Version::ranked`] order.
 pub fn fingerprint(snapshot: &Snapshot<Payload>) -> [u8; 32] {
     let mut entries: Vec<_> = snapshot.iter().collect();
     entries.sort_by(|x, y| x.0.ranked().cmp(&y.0.ranked()));
-    let mut hasher = Sha3_256::new();
+    let mut hasher = Sha256::new();
     let mut encoded = Vec::new();
     for (version, message) in entries {
         encoded.clear();

@@ -24,8 +24,7 @@ use std::thread;
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
-use sha2::Sha256;
-use sha3::{Digest, Sha3_256};
+use sha2::{Digest, Sha256};
 
 /// This build of the tool: its executable's digest, and what the build fixed at
 /// compile time.
@@ -263,7 +262,7 @@ impl Environment {
     /// A digest of everything that could change a calibration's verdict: the
     /// parts [`Environment::differences`] compares.
     pub fn fingerprint(&self) -> String {
-        let mut hasher = Sha3_256::new();
+        let mut hasher = Sha256::new();
         for (_, part) in self.identity() {
             hasher.update(part.as_bytes());
             hasher.update([0]);

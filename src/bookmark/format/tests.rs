@@ -548,7 +548,7 @@ fn annotated(frame: &[u8]) -> String {
     .unwrap();
     writeln!(
         out,
-        "    h'{}' / integrity: SHA3-256 of the version and payload items /",
+        "    h'{}' / integrity: SHA-256 of the version and payload items /",
         hex::encode(integrity)
     )
     .unwrap();

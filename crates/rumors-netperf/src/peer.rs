@@ -92,7 +92,7 @@ pub enum Reply {
     Served,
     /// Side B joined its replica.
     Fetched {
-        /// SHA3-256 of the joined live set.
+        /// SHA-256 of the joined live set.
         fingerprint: [u8; 32],
         /// Wall seconds the join took.
         seconds: f64,

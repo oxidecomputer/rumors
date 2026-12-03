@@ -2,12 +2,12 @@
 source: src/bookmark/format/tests.rs
 expression: "annotated(&encode(&Record::default()))"
 ---
-d9d9f7830858204557d7a15efbd36448d675bb3ac0123639c83af464465e55050ae4b6c658c8d0d8184180
+d9d9f783095820dfdfb478eabf2f424ac5daa88f8fac22d320f89572c9564e1f6a008331c6c454d8184180
 
 55799( / self-described CBOR /
   [
-    8 / bookmark format version /
-    h'4557d7a15efbd36448d675bb3ac0123639c83af464465e55050ae4b6c658c8d0' / integrity: SHA3-256 of the version and payload items /
+    9 / bookmark format version /
+    h'dfdfb478eabf2f424ac5daa88f8fac22d320f89572c9564e1f6a008331c6c454' / integrity: SHA-256 of the version and payload items /
     24(<< / embedded record, 1 byte(s) /
       [ / 0 network(s), newest first /
       ]

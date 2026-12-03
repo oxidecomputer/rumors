@@ -47,10 +47,9 @@ rustls.workspace = true
 serde = { workspace = true, default-features = true, features = ["derive"] }
 serde_bytes.workspace = true
 serde_json.workspace = true
-# The build's identity: a SHA-256 of the running executable.
+# The build's identity, a SHA-256 of the running executable, and replica
+# fingerprints, compared across the two peer processes.
 sha2.workspace = true
-# Replica fingerprints, compared across the two peer processes.
-sha3.workspace = true
 ciborium.workspace = true
 tokio = { workspace = true, features = ["rt", "net", "io-util", "macros", "time", "sync"] }
 tokio-rustls.workspace = true

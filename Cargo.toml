@@ -77,7 +77,6 @@ before = { path = "crates/before", version = "0.1.0" }
 bitvec = { version = "1.1", default-features = false }
 board-fuel-harness = { path = "crates/before/board-fuel/harness" }
 sha2 = "0.11"
-sha3 = "0.12"
 borsh = "1"
 bytes = "1"
 # The wire-capture renderer behind `rumors`'s `test-internals` renders the
@@ -282,7 +281,6 @@ bytes.workspace = true
 # the SHA-256 cores inside it, when a path key drops.
 sha2 = { workspace = true, features = ["zeroize"] }
 hmac = { workspace = true, features = ["zeroize"] }
-sha3.workspace = true
 zeroize.workspace = true
 # The network secret's key schedule (`NetworkKeys`).
 hkdf.workspace = true
@@ -442,18 +440,9 @@ opt-level = 1
 opt-level = 2
 
 # Leaf paths and node hashes are SHA-256, which every test that builds a
-# tree computes many times; bookmark checksums and the test fixtures'
-# fingerprints are SHA3-256. On x86_64, keccak computes SHA3 in software,
-# and unoptimized that costs about 54 µs a hash. Optimizing the hash crates
-# keeps hashing at release speed in the test suite without touching
-# release.
+# tree computes many times. Optimizing the hash crate keeps hashing at
+# release speed in the test suite without touching release.
 [profile.dev.package.sha2]
-opt-level = 3
-
-[profile.dev.package.keccak]
-opt-level = 3
-
-[profile.dev.package.sha3]
 opt-level = 3
 
 # The fuel guests' profile (the fuzz-fit guest's and the fuel board's), part
