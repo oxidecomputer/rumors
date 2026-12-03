@@ -13,12 +13,21 @@ control item 0 (30 bytes) / preamble /
 ])
 control item 1 (102 bytes) / sealed network secret /
 / contents drawn fresh each session; not rendered /
-control item 2 (180 bytes) / greeting /
+control item 2 (231 bytes) / greeting /
 24_0(<<{
     "listing": {
-        18: [h'79cff020eec2cca873e9de8c07bd45d0', 0],
-        140_0: [h'2fd8b36399c79634d44ec3417b73cfb9', 0],
-        250_0: [h'ab960c889178340a019f70bea3b3c1ca', 0],
+        18: [
+            h'79cff020eec2cca873e9de8c07bd45d0e999dd28cbc554185cf284383ca7cbd8',
+            0,
+        ],
+        140_0: [
+            h'2fd8b36399c79634d44ec3417b73cfb95881e94e84517cc656d85eda25a682bc',
+            0,
+        ],
+        250_0: [
+            h'ab960c889178340a019f70bea3b3c1ca80bcd51bec02f2d025f1e447e755846f',
+            0,
+        ],
     },
     "set_len": 3,
     "version": 53846_1(h'92'),

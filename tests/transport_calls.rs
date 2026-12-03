@@ -447,7 +447,7 @@ const SIDES: u64 = 2;
 /// The calls follow from how a session writes, whatever the baseline.
 ///
 /// A session writes each control item with a plain write of its own, followed
-/// by a flush. It copies its frames into its write buffer, of about 63 KiB, and
+/// by a flush. It copies its frames into its write buffer, of about 60 KiB, and
 /// writes the buffer out as one plain write at each flush, and before any frame
 /// that does not fit beside the buffered ones; a frame at least the buffer's
 /// size goes to the write half directly, as one vectored write where the half
@@ -539,20 +539,20 @@ fn calls_match_the_baseline() {
         };
     let baseline = [
         (
-            calls(4, 14, 0, 6, 0, 6, 11_536, 0),
-            calls(4, 14, 0, 6, 0, 6, 11_536, 0),
+            calls(6, 16, 0, 6, 0, 6, 20_240, 0),
+            calls(6, 16, 0, 6, 0, 6, 20_240, 0),
         ),
         (
-            calls(27, 1_434, 336, 26, 0, 26, 86_058, 335),
-            calls(27, 1_434, 336, 26, 0, 26, 86_058, 335),
+            calls(34, 1_441, 336, 28, 0, 28, 142_685, 335),
+            calls(34, 1_441, 336, 28, 0, 28, 142_685, 335),
         ),
         (
-            calls(144, 1_688, 258, 88, 0, 88, 1_129_236, 257),
-            calls(144, 1_688, 258, 88, 0, 88, 1_129_236, 257),
+            calls(145, 1_689, 258, 88, 0, 88, 1_133_588, 257),
+            calls(145, 1_689, 258, 88, 0, 88, 1_133_588, 257),
         ),
         (
-            calls(235, 66_472, 15_289, 344, 0, 344, 1_342_271, 15_288),
-            calls(235, 66_472, 15_289, 344, 0, 344, 1_342_271, 15_288),
+            calls(247, 66_483, 15_289, 350, 0, 350, 1_439_307, 15_288),
+            calls(247, 66_483, 15_289, 350, 0, 350, 1_439_307, 15_288),
         ),
     ];
     let actual = fixtures().map(|(_, shape)| (session(shape, true), session(shape, false)));
@@ -750,10 +750,10 @@ fn a_zero_batch_flushes_at_every_empty_poll() {
             }
         };
     let expected = [
-        calls(4, 14, 0, 6, 0, 6, 11_536, 0),
-        calls(39, 1_435, 336, 33, 0, 33, 86_058, 335),
-        calls(143, 1_688, 258, 26, 0, 13, 1_129_236, 257),
-        calls(453, 66_471, 15_289, 1_581, 0, 1_580, 1_342_271, 15_288),
+        calls(6, 16, 0, 6, 0, 6, 20_240, 0),
+        calls(47, 1_443, 336, 34, 0, 33, 142_685, 335),
+        calls(144, 1_689, 258, 26, 0, 13, 1_133_588, 257),
+        calls(465, 66_488, 15_289, 1_583, 0, 1_580, 1_439_307, 15_288),
     ];
     for vectored in [true, false] {
         let actual = fixtures().map(|(_, shape)| session_at(shape, vectored, ..=0));

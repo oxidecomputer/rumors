@@ -11,11 +11,17 @@ control item 0 (30 bytes) / preamble /
     h'85075c6362fdf6d4e12c2575ea5bcd04',
     0,
 ])
-control item 1 (161 bytes) / greeting /
+control item 1 (195 bytes) / greeting /
 24_0(<<{
     "listing": {
-        140_0: [h'2fd8b36399c79634d44ec3417b73cfb9', 0],
-        176_0: [h'ffeb4e4ce9e2624f500ce16e7dbf3f81', 0],
+        140_0: [
+            h'2fd8b36399c79634d44ec3417b73cfb95881e94e84517cc656d85eda25a682bc',
+            0,
+        ],
+        176_0: [
+            h'ffeb4e4ce9e2624f500ce16e7dbf3f814dfc518eca2942083055867fe63f8afa',
+            0,
+        ],
     },
     "set_len": 2,
     "version": 53846_1(h'4b24'),
@@ -45,11 +51,17 @@ control item 0 (30 bytes) / preamble /
     h'85075c6362fdf6d4e12c2575ea5bcd04',
     0,
 ])
-control item 1 (161 bytes) / greeting /
+control item 1 (195 bytes) / greeting /
 24_0(<<{
     "listing": {
-        150_0: [h'154520222b3ec0f73921a3c20a88986c', 0],
-        250_0: [h'ab960c889178340a019f70bea3b3c1ca', 0],
+        150_0: [
+            h'154520222b3ec0f73921a3c20a88986cc7fa030e434ef670558f6ec98973b18f',
+            0,
+        ],
+        250_0: [
+            h'ab960c889178340a019f70bea3b3c1ca80bcd51bec02f2d025f1e447e755846f',
+            0,
+        ],
     },
     "set_len": 2,
     "version": 53846_1(h'5cb0'),

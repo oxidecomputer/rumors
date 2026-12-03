@@ -11,9 +11,14 @@ control item 0 (30 bytes) / preamble /
     h'85075c6362fdf6d4e12c2575ea5bcd04',
     0,
 ])
-control item 1 (145 bytes) / greeting /
+control item 1 (162 bytes) / greeting /
 24_0(<<{
-    "listing": {186_0: [h'0ce7ad080e728af83fc093272ee8c821', 2]},
+    "listing": {
+        186_0: [
+            h'430c103d9381ed3db615136b30a7592b003955a80c86ee74ceb708ca2e539332',
+            2,
+        ],
+    },
     "set_len": 3,
     "version": 53846_1(h'40020fd000fff4'),
     "grandchildren": 3,
@@ -23,15 +28,24 @@ control item 1 (145 bytes) / greeting /
 }>>)
 control item 2 (2 bytes) / epilogue /
 "."
-Responder stream 0 (height 31), 69 wire bytes
-  frame 0 (66 bytes) / Query(End) /
+Responder stream 0 (height 31), 120 wire bytes
+  frame 0 (117 bytes) / Query(End) /
 [
     0,
     5,
     {
-        5: [h'9629369612b06e7be66a4bafdde6de95', 0],
-        189_0: [h'794f1af02ed1aacf125c328ed48984e7', 0],
-        253_0: [h'66abd753a247e702ba518c4fc7266734', 0],
+        5: [
+            h'9629369612b06e7be66a4bafdde6de950d18a5b1c0ab355ed7d24f8c41cb6608',
+            0,
+        ],
+        189_0: [
+            h'794f1af02ed1aacf125c328ed48984e775827395959ef49fde929cdd57472d3b',
+            0,
+        ],
+        253_0: [
+            h'66abd753a247e702ba518c4fc7266734cfb34a9a3c36a3472cc7989ba4101ada',
+            0,
+        ],
     },
 ]
   frame 1 (3 bytes) / End(Stream) /
@@ -51,9 +65,14 @@ control item 0 (30 bytes) / preamble /
     h'85075c6362fdf6d4e12c2575ea5bcd04',
     0,
 ])
-control item 1 (140 bytes) / greeting /
+control item 1 (157 bytes) / greeting /
 24_0(<<{
-    "listing": {186_0: [h'e225d511db85049efe3227a927a05fd4', 1]},
+    "listing": {
+        186_0: [
+            h'6abc03e5cf43596ac96fdf81d0bf7e26d5f7a8223b4c1faee2242dcfa20a061b',
+            1,
+        ],
+    },
     "set_len": 2,
     "version": 53846_1(h'81fe'),
     "grandchildren": 2,

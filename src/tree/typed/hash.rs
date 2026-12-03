@@ -4,10 +4,17 @@ use hmac::{Hmac, KeyInit, Mac};
 use sha2::{Sha256, digest::Output};
 
 /// Width in bytes of the Merkle digests exchanged during gossip.
-pub(crate) const MERKLE_HASH_LEN: usize = 16;
+///
+/// This is a separate constant from [`PATH_LEN`] because in principle it could
+/// differ (and in fact, *did* differ in past versions of `rumors`).
+/// [`MERKLE_HASH_LEN`] is the width of hashes used for summarizing roots of
+/// subtrees (which could in principle be truncated), whereas [`PATH_LEN`] is
+/// the width of hashes used for computing the path from the root to a leaf
+/// (which could not be truncated, because the structure is fixed).
+pub(crate) const MERKLE_HASH_LEN: usize = 32;
 
 /// Bytes in a full path to a leaf: one byte per 256-ary tree level.
-pub const PATH_LEN: usize = 32;
+pub(crate) const PATH_LEN: usize = 32;
 
 /// The Merkle digest of a subtree.
 ///
@@ -21,28 +28,12 @@ pub const PATH_LEN: usize = 32;
 /// who is not already entirely trusted from using indirect influence over peer
 /// behavior (e.g. sending out-of-band messages to peers, or manipulating
 /// network topology) from grinding hashes to engineer a non-accidental
-/// collision.
-///
-/// There's a deliberate tradeoff being made here: the network keys are
-/// *non-rotatable*, since they key every path in the tree, which means that any
-/// *former* peer (even if application logic would reject them authenticating as
-/// a peer directly) could still hold the network keys and thereby perform such
-/// a precomputation attack. If a peer's authorization to join the network could
-/// be revoked by the application *and* it is in-model to assume that an
-/// adversary could have captured the network secret of the revoked peer (but
-/// not controlled the peer's protocol behavior prior to revocation -- that's
-/// always off-model, since peers are always fully trusted!), *and* if the
-/// adversary has perfect control over all messages sent anywhere in the network
-/// either via control of topology or global application message ordering, *and*
-/// if the adversary has access to enough hashing power to grind a 128-bit
-/// collision during such a period of total control or quiescence... *only then*
-/// does this represent an opportunity for the adversary to engineer a hash
-/// collision. Such a collision could only be used to redact existing messages
-/// prematurely (i.e. without legitimate peers issuing such redaction), and not
-/// to insert new messages of any kind. It's hard to imagine how this scenario
-/// could possibly come to pass without the adversary also having direct control
-/// of the peer *while the peer is un-revoked* in which case they could do
-/// anything, so we permit this potentiality in exchange for halving our digests.
+/// collision. This derivation was defense-in-depth for prior versions of
+/// `rumors` which used truncated Merkle hashes, but now with full 32-byte
+/// Merkle hashes, such a collision is presumed to be impossible. We keep the
+/// derivation because it's still preferable for leaf placement to be a
+/// pseudorandom function keyed by the network, so that multiple instantiations
+/// of distinct gossip networks do not share leaf paths.
 #[derive(Copy, Clone, Eq, PartialEq, Ord, PartialOrd, Hash, Default)]
 #[repr(transparent)]
 pub struct Hash([u8; MERKLE_HASH_LEN]);
@@ -296,10 +287,9 @@ impl HashKey {
         children: impl IntoIterator<Item = (u8, Hash)>,
     ) -> Hash {
         // A contiguous input lets SHA-256 compress complete blocks directly
-        // from it, rather than copying each field into its block buffer.
-        // `benches/branch_hash.rs` compares this with updates for each field.
-        // The tree's child iterators have exact size hints, so one allocation
-        // holds the prefix and every child record.
+        // from it, rather than copying each field into its block buffer. The
+        // tree's child iterators have exact size hints, so one allocation holds
+        // the prefix and every child record.
         let height = u8::try_from(height).expect("a trie position's height fits in one byte");
         let prefix_len =
             u8::try_from(prefix.len()).expect("a compressed span fits in one length byte");

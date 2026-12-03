@@ -791,7 +791,7 @@ proptest! {
     }
 }
 
-/// The floor allowance of a walk over the in-memory backend is the "about 26.5
+/// The floor allowance of a walk over the in-memory backend is the "about 42.5
 /// MiB" the memory budget's documentation sets aside out of every budget, on
 /// the 64-bit targets the documentation's figures are measured on.
 #[cfg(target_pointer_width = "64")]
@@ -800,7 +800,7 @@ fn the_floor_allowance_is_the_documented_figure() {
     const MIB: usize = 1 << 20;
     let allowance = charges::floor_allowance::<Erased, Infallible>();
     assert!(
-        (26 * MIB + MIB / 4..26 * MIB + 3 * MIB / 4).contains(&allowance),
-        "the floor allowance is {allowance} B, not about 26.5 MiB",
+        (42 * MIB + MIB / 4..42 * MIB + 3 * MIB / 4).contains(&allowance),
+        "the floor allowance is {allowance} B, not about 42.5 MiB",
     );
 }

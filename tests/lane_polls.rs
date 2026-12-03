@@ -177,10 +177,10 @@ fn lane_polls_per_frame_match_the_baseline() {
     assert_eq!(
         tally,
         Tally {
-            polls: 4_297,
+            polls: 4_289,
             frames: 3_591,
-            polled: 3_947,
-            unstaged: 68_542,
+            polled: 3_943,
+            unstaged: 68_320,
         }
     );
 }

@@ -31,7 +31,7 @@ use crate::{Batch, Committed, Network, Snapshot, Version};
 use serde::{Serialize, de::DeserializeOwned};
 
 /// The minimum memory budget at the default message-size target
-/// ([`default::TARGET_MESSAGE_SIZE`]): about 36.4 MiB on 64-bit targets.
+/// ([`default::TARGET_MESSAGE_SIZE`]): about 53.6 MiB on 64-bit targets.
 ///
 /// `MemoryBudget::session` clamps the target to what the larger of the
 /// requested budget and this affords, so a session counts at most that larger

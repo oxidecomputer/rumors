@@ -90,10 +90,11 @@
 //! [`default::SYNC_MEMORY_BUDGET`](crate::default::SYNC_MEMORY_BUDGET). This
 //! will not constrain the speed of gossip in most realistic situations.
 //!
-//! The minimum is about **36.4 MiB**. Any specified budget below the minimum is
-//! implicitly rounded up to the minimum. This will constrain the speed of
-//! gossip in some situations, especially as latency, mutual divergence, and the
-//! size of the set of messages increase, and as mean message size decreases.
+//! The minimum is about **53.6 MiB** (on 64-bit targets; 32-bit targets have a
+//! slightly smaller one). Any specified budget below the minimum is implicitly
+//! rounded up to the minimum. This will constrain the speed of gossip in some
+//! situations, especially as latency, mutual divergence, and the size of the
+//! set of messages increase, and as mean message size decreases.
 //!
 //! Read on to understand what happens in between these extremes.
 //!

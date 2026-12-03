@@ -11,11 +11,17 @@ control item 0 (30 bytes) / preamble /
     h'85075c6362fdf6d4e12c2575ea5bcd04',
     0,
 ])
-control item 1 (161 bytes) / greeting /
+control item 1 (195 bytes) / greeting /
 24_0(<<{
     "listing": {
-        48_0: [h'196dccac4beec6084382263a104bdb2c', 0],
-        137_0: [h'205290c6baa7b1606dbb385eb85f486f', 0],
+        48_0: [
+            h'196dccac4beec6084382263a104bdb2c1def4475408c640c1f5c163bb53d8cf1',
+            0,
+        ],
+        137_0: [
+            h'205290c6baa7b1606dbb385eb85f486f9963b6f378290f43ee6c96ac1234e71d',
+            0,
+        ],
     },
     "set_len": 2,
     "version": 53846_1(h'5c90'),

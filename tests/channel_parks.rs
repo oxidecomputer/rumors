@@ -178,7 +178,7 @@ const fn sends(sent: u64, waited: u64, parked: u64) -> Sends {
 fn sends_parked_per_edge_match_the_baseline() {
     let Session { tally, .. } = session();
     let baseline = BTreeMap::from([
-        (QueueKind::OutgoingResponses, sends(2_482, 6, 7)),
+        (QueueKind::OutgoingResponses, sends(2_482, 3, 4)),
         (QueueKind::AssemblyLevelReturns, sends(1_369, 0, 0)),
         (QueueKind::InitiatorRootQuery, sends(1, 0, 0)),
         (QueueKind::InitiatorRootReturn, sends(1, 0, 0)),
@@ -193,8 +193,8 @@ fn sends_parked_per_edge_match_the_baseline() {
         (QueueKind::ProxyResponses, sends(2_481, 0, 0)),
         (QueueKind::ProxyLocalQuestions, sends(1_310, 0, 0)),
         (QueueKind::ProxyNextScopes, sends(1_310, 0, 0)),
-        (QueueKind::PipeOutgoing, sends(3_591, 13, 13)),
-        (QueueKind::PipeIncoming, sends(3_587, 385, 385)),
+        (QueueKind::PipeOutgoing, sends(3_591, 10, 10)),
+        (QueueKind::PipeIncoming, sends(3_587, 383, 383)),
     ]);
     assert_eq!(tally, baseline);
 }

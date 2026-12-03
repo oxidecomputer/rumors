@@ -11,9 +11,14 @@ control item 0 (30 bytes) / preamble /
     h'85075c6362fdf6d4e12c2575ea5bcd04',
     0,
 ])
-control item 1 (140 bytes) / greeting /
+control item 1 (157 bytes) / greeting /
 24_0(<<{
-    "listing": {137_0: [h'205290c6baa7b1606dbb385eb85f486f', 0]},
+    "listing": {
+        137_0: [
+            h'205290c6baa7b1606dbb385eb85f486f9963b6f378290f43ee6c96ac1234e71d',
+            0,
+        ],
+    },
     "set_len": 1,
     "version": 53846_1(h'5540'),
     "grandchildren": 1,
@@ -40,9 +45,14 @@ control item 0 (30 bytes) / preamble /
     h'85075c6362fdf6d4e12c2575ea5bcd04',
     1,
 ])
-control item 1 (139 bytes) / greeting /
+control item 1 (156 bytes) / greeting /
 24_0(<<{
-    "listing": {250_0: [h'0c72a75eaf6b3e92221df258f74cca82', 0]},
+    "listing": {
+        250_0: [
+            h'0c72a75eaf6b3e92221df258f74cca829c758add9f11feb62994fa74fd231b4f',
+            0,
+        ],
+    },
     "set_len": 1,
     "version": 53846_1(h'77'),
     "grandchildren": 1,

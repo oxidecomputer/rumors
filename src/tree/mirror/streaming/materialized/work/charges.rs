@@ -565,7 +565,7 @@ pub(crate) const fn supply_bound<E, Err>(reactions: usize) -> usize {
 /// - An answer's scope holds at most a fan of children, and a supplying answer
 ///   supplies at most a fan.
 ///
-/// The question at those arguments dominates, at about 1.6 MiB on the in-memory
+/// The question at those arguments dominates, at about 2.6 MiB on the in-memory
 /// backend, under a thousandth of `u32::MAX`: its listing entries are the one
 /// term that grows past a fan. The walk asserts at its construction that this
 /// fits the four bytes a charge counts in ([`assert_grants_fit`]).
@@ -667,17 +667,19 @@ pub(crate) const fn grant_bounds<E, Err>() -> Bounds {
 /// built before its session's handshake settles which side it is, so the
 /// allowance is the larger of the two sides' sums.
 ///
-/// On the in-memory backend on 64-bit targets that is about 26.5 MiB, almost
+/// On the in-memory backend on 64-bit targets that is about 42.5 MiB, almost
 /// all of it the listings of the replies one question per depth can invite, a
 /// fan of fans of entries each. A session fills few of those bounds: a question
 /// kind and depth reaches its bound only where its questions together list a
 /// bound's worth of entries, which happens only within a few levels of the
 /// root. So between replicas that differ throughout, each side fills two or
-/// three question bounds of about 1.6 MiB, the initiator's opening question
-/// among them, and little else. Measured sessions of up to three million
-/// messages a side held at most about 5 MiB within their bounds, and about 1.6
-/// MiB between replicas of a million messages that differ by a few hundred,
-/// whose opening question alone fills its bound.
+/// three question bounds of about 2.6 MiB, the initiator's opening question
+/// among them, and little else. Measured sessions of a hundred thousand and a
+/// million messages a side, on links of 1 Gb/s with round trips from 1 ms to
+/// 100 ms, held at most about 7.4 MiB within their bounds (about 5.3 MiB with
+/// no budget), and about 2.7 MiB between replicas of a million messages that
+/// differ by a hundred messages each, whose opening question alone fills its
+/// bound.
 pub(crate) const fn floor_allowance<E, Err>() -> usize {
     // Indexed by side: the initiator's sum, then the responder's.
     let mut sides = [0, 0];

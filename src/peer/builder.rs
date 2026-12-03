@@ -288,7 +288,7 @@ impl<T: Send + Sync + 'static, B> PeerBuilder<T, B> {
     ///
     /// The default is
     /// [`default::SYNC_MEMORY_BUDGET`](crate::default::SYNC_MEMORY_BUDGET), and
-    /// the minimum is about 36.4 MiB.
+    /// the minimum is about 53.6 MiB.
     ///
     /// This setting is preserved indefinitely throughout the lifecycle of the
     /// [`Peer`], and all [`Peer`] clones inherit it.

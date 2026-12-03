@@ -11,9 +11,14 @@ control item 0 (30 bytes) / preamble /
     h'85075c6362fdf6d4e12c2575ea5bcd04',
     0,
 ])
-control item 1 (144 bytes) / greeting /
+control item 1 (161 bytes) / greeting /
 24_0(<<{
-    "listing": {127_0: [h'069d32e84d1b6ddc624e5fdd7ad0db5c', 1]},
+    "listing": {
+        127_0: [
+            h'b71aa0ce31519fde8289c732350de7cb47502e4627ef19dab0863002dcc22f9b',
+            1,
+        ],
+    },
     "set_len": 2,
     "version": 53846_1(h'400fff001ff9'),
     "grandchildren": 1,

@@ -17,7 +17,7 @@ const FLOOR: usize = floor_allowance::<<Local as Backend>::Erased, <Local as Bac
 /// The in-memory backend's largest grant.
 const LARGEST: usize = largest_grant::<<Local as Backend>::Erased, <Local as Backend>::Error>();
 
-/// The fixed allowance on the in-memory backend is the "about 7 MiB" the memory
+/// The fixed allowance on the in-memory backend is the "about 7.5 MiB" the memory
 /// budget's documentation sets aside out of every budget, on the 64-bit targets
 /// the documentation's figures are measured on.
 #[cfg(target_pointer_width = "64")]
@@ -26,8 +26,8 @@ fn the_fixed_allowance_is_the_documented_figure() {
     const MIB: usize = 1 << 20;
     let allowance = fixed_allowance::<Local>();
     assert!(
-        (6 * MIB + MIB / 2..7 * MIB + MIB / 2).contains(&allowance),
-        "the fixed allowance is {allowance} B, not about 7 MiB",
+        (7 * MIB + MIB / 4..7 * MIB + 3 * MIB / 4).contains(&allowance),
+        "the fixed allowance is {allowance} B, not about 7.5 MiB",
     );
 }
 

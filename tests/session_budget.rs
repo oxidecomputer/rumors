@@ -1334,7 +1334,7 @@ fn release_everything(_: [usize; 2]) -> Release {
 /// questions take it, and each kind and depth holds up to its bound beside it:
 /// each peak is at most the 8 MiB budget plus what its kinds and depths hold
 /// within their bounds.
-const NEAR_FLOOR_LEDGER_PEAKS: [usize; 2] = [10_453_812, 11_821_620];
+const NEAR_FLOOR_LEDGER_PEAKS: [usize; 2] = [12_290_472, 13_926_960];
 
 /// Each side's ledger peak, in [`Side::BOTH`] order, in the session at
 /// [`WIDE_BUDGET`]: the work its budget and its depths' claims admit, beside
@@ -1342,7 +1342,7 @@ const NEAR_FLOOR_LEDGER_PEAKS: [usize; 2] = [10_453_812, 11_821_620];
 ///
 /// A claim reserves room for processing still to come, so a side's peak can
 /// stay below its budget.
-const WIDE_LEDGER_PEAKS: [usize; 2] = [33_255_888, 36_981_288];
+const WIDE_LEDGER_PEAKS: [usize; 2] = [34_395_756, 39_086_624];
 
 /// Each side's ledger peak, in [`Side::BOTH`] order, when side `A` joins from
 /// empty.
