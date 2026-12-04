@@ -810,7 +810,7 @@ impl Node {
         *self.inner.hash.get_or_init(|| self.shape().hash())
     }
 
-    /// This node's whole compressed path over its body.
+    /// This node's whole compressed path, placed above its body.
     fn shape(&self) -> Shape<'_> {
         Shape {
             prefix: &self.inner.prefix,

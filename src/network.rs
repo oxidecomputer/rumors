@@ -338,20 +338,29 @@ impl fmt::Debug for NetworkKeys {
 /// This is HKDF-SHA-256's pseudorandom key, from which [`expand`](Self::expand)
 /// derives each value under its label.
 ///
-/// The pseudorandom key is a function of the secret, so its HMAC state is
-/// cleared when the schedule drops, through the `zeroize` support of the `hmac`
-/// and `sha2` crates, as the same best-effort hygiene as [`NetworkSecret`]'s
-/// own.
+/// The pseudorandom key is a function of the secret, so [`extract`](Self::extract)
+/// clears the key's bytes once it has keyed the schedule's HMAC, and the HMAC
+/// state is cleared when the schedule drops, through the `zeroize` support of
+/// the `hmac` and `sha2` crates, as the same best-effort hygiene as
+/// [`NetworkSecret`]'s own.
 struct KeySchedule(Hkdf<Sha256>);
 
 impl KeySchedule {
     /// Runs the extract step over `secret`, with no salt.
     fn extract(secret: &NetworkSecret) -> Self {
-        Self(Hkdf::new(None, &secret.0))
+        // `Hkdf::new` drops the pseudorandom key it extracts without clearing
+        // it; `Hkdf::extract` returns the key, so we clear it ourselves.
+        let (mut prk, hkdf) = Hkdf::extract(None, &secret.0);
+        prk.as_mut_slice().zeroize();
+        Self(hkdf)
     }
 
     /// Runs the expand step for `N` bytes under `label`.
     fn expand<const N: usize>(&self, label: &[u8]) -> Zeroizing<[u8; N]> {
+        // TODO-deps: `hkdf`'s expand step leaves its last output block, which
+        // holds the derived value, in a local it does not clear, and `hmac`'s
+        // key setup leaves each key XORed with its pad in a stack block it
+        // does not clear. Closing both gaps takes changes in those crates.
         let mut value = Zeroizing::new([0; N]);
         self.0.expand(label, &mut *value).expect(
             "HKDF-SHA-256 expands up to 255 SHA-256 outputs, and no value is wider than one",
