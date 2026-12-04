@@ -1,12 +1,12 @@
 //! The session memory budget against the transient heap a session allocates,
 //! under the most adverse link and data this suite constructs.
 //!
-//! [`PeerBuilder::sync_memory_budget`](rumors::PeerBuilder::sync_memory_budget) caps the
-//! memory one session uses beyond the replica. This suite measures that claim
-//! directly: with budget `B`, the heap a session allocates *transiently*,
-//! meaning allocations made during the session that do not survive into the
-//! replica, stays near `B`. The replica's own growth, the messages the session
-//! supplies, is outside the claim.
+//! [`PeerBuilder::sync_memory_budget`](rumors::PeerBuilder::sync_memory_budget)
+//! caps the memory one session uses beyond the replica. This suite measures
+//! that claim directly: with budget `B`, the heap a session allocates
+//! *transiently*, meaning allocations made during the session that do not
+//! survive into the replica, stays near `B`. The replica's own growth, the
+//! messages the session supplies, is outside the claim.
 //!
 //! # The measurement
 //!
@@ -173,9 +173,9 @@
 //! ([`ledger_budget`](rumors::PeerBuilder::ledger_budget)), so that the suite's
 //! fixtures admit work as their names say. Some of those budgets lie below the
 //! largest grant, which the public setter's minimum
-//! ([`MIN_SYNC_MEMORY_BUDGET`](rumors::testing::MIN_SYNC_MEMORY_BUDGET)) keeps every
-//! application's session above, so the suite sets each ledger budget directly
-//! ([`ledger_budget`](rumors::PeerBuilder::ledger_budget)).
+//! ([`MIN_SYNC_MEMORY_BUDGET`](rumors::testing::MIN_SYNC_MEMORY_BUDGET)) keeps
+//! every application's session above, so the suite sets each ledger budget
+//! directly ([`ledger_budget`](rumors::PeerBuilder::ledger_budget)).
 //!
 //! Each side keeps a ledger of what its session holds and of the room it sets
 //! aside for the replies its questions invite, and admits its walk's work
@@ -2097,8 +2097,8 @@ fn decoding(payload: usize) -> (usize, usize, usize) {
 /// over one payload granule. Here each side sends [`LARGE_PAYLOADS`], each at
 /// its own target, and the session is held to the suite's bounds
 /// ([`bound_violation`]) with three of them widened, each by what
-/// [`PeerBuilder::sync_memory_budget`](rumors::PeerBuilder::sync_memory_budget) names as held
-/// beyond the budget, computed independently of the session:
+/// [`PeerBuilder::sync_memory_budget`](rumors::PeerBuilder::sync_memory_budget)
+/// names as held beyond the budget, computed independently of the session:
 ///
 /// - Wire buffering may also hold, in each direction, a lone record's excess
 ///   over the largest budgeted message at its target

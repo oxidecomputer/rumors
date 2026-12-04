@@ -1,6 +1,6 @@
-//! The tutorial build script's reading of the kv example as prose and chunks
-//! of code, its flattening of those chunks into one program, and its rendering
-//! of that program as doctest fragments between the prose.
+//! The tutorial build script's reading of the kv example as prose and chunks of
+//! code, its flattening of those chunks into one program, and its rendering of
+//! that program as doctest fragments between the prose.
 //!
 //! The build script compiles the same module, `build/tutorial.rs`; the
 //! generated fragments' own doctests check that every prefix of the real
@@ -27,8 +27,7 @@ fn chunk(file: &str, source: &str, test: bool) -> Chunk {
     }
 }
 
-/// Write each `(path, source)` file into `dir`, creating directories as
-/// needed.
+/// Write each `(path, source)` file into `dir`, creating directories as needed.
 fn write_files(dir: &Path, files: &[(&str, &str)]) {
     for (path, source) in files {
         let path = dir.join(path);
@@ -37,8 +36,8 @@ fn write_files(dir: &Path, files: &[(&str, &str)]) {
     }
 }
 
-/// Read an example made of `files`, failing the test with the reader's
-/// reason if it rejects them.
+/// Read an example made of `files`, failing the test with the reader's reason
+/// if it rejects them.
 fn read(files: &[(&str, &str)]) -> Example {
     let dir = tempfile::tempdir().unwrap();
     write_files(dir.path(), files);
@@ -63,8 +62,8 @@ fn chunks(sources: &[(&str, &str)]) -> Vec<Chunk> {
         .collect()
 }
 
-/// The flattened chunks of `chunks`, or the flattener's reason for
-/// rejecting them.
+/// The flattened chunks of `chunks`, or the flattener's reason for rejecting
+/// them.
 fn flatten_chunks(chunks: &[Chunk]) -> Result<Vec<Flattened>, String> {
     tutorial::flatten(chunks).map(|program| program.chunks)
 }
@@ -87,9 +86,9 @@ fn untested(text: &str) -> Flattened {
     }
 }
 
-/// Flattening deletes module declarations, imports that stay inside the
-/// crate, visibility on items, fields, and methods, and module docs, and
-/// keeps every other byte, comments and formatting included.
+/// Flattening deletes module declarations, imports that stay inside the crate,
+/// visibility on items, fields, and methods, and module docs, and keeps every
+/// other byte, comments and formatting included.
 #[test]
 fn flattening_deletes_module_structure_and_keeps_the_rest() {
     let flattened = flatten(&[
@@ -128,8 +127,8 @@ fn flattening_deletes_rustfmt_skip_and_keeps_other_attributes() {
     );
 }
 
-/// An import of a name an earlier chunk imported from the same path is
-/// dropped, and a group that repeats only some names keeps the new ones.
+/// An import of a name an earlier chunk imported from the same path is dropped,
+/// and a group that repeats only some names keeps the new ones.
 #[test]
 fn a_repeated_import_is_dropped_and_a_partial_repeat_keeps_its_new_names() {
     let flattened = flatten(&[
@@ -152,8 +151,8 @@ fn a_repeated_import_is_dropped_and_a_partial_repeat_keeps_its_new_names() {
 /// `#[rustfmt::skip]`, whether it keeps the import or rewrites it to its new
 /// names, and deletes them all along with an import it deletes as a repeat.
 ///
-/// The cases cover every pairing of attribute and fate, with each attribute
-/// on its own line or on the import's line.
+/// The cases cover every pairing of attribute and fate, with each attribute on
+/// its own line or on the import's line.
 #[test]
 fn an_import_keeps_its_attributes_through_any_rewrite() {
     // Each attribute as written, and what of it the import keeps.
@@ -196,12 +195,12 @@ fn a_module_imported_as_self_survives_its_repeated_sibling() {
     assert_eq!(flattened[1], "use axum::extract;\n\nstruct B;");
 }
 
-/// The tutorial module imports each name the program imports at the top
-/// level from outside the example, once however many chunks import it, under
-/// the name the example binds it to, with the crate itself bound to `crate`.
+/// The tutorial module imports each name the program imports at the top level
+/// from outside the example, once however many chunks import it, under the name
+/// the example binds it to, with the crate itself bound to `crate`.
 ///
-/// Imports within the example, through `crate::` or `super::`, give the
-/// module nothing.
+/// Imports within the example, through `crate::` or `super::`, give the module
+/// nothing.
 #[test]
 fn the_tutorial_module_imports_each_outside_name_once() {
     let program = tutorial::flatten(&chunks(&[
@@ -233,8 +232,8 @@ fn the_tutorial_module_imports_each_outside_name_once() {
     );
 }
 
-/// One name bound to two different things anywhere in the program is
-/// rejected, whether both are imports or one is an item.
+/// One name bound to two different things anywhere in the program is rejected,
+/// whether both are imports or one is an item.
 #[test]
 fn two_meanings_for_one_name_are_rejected() {
     let imports = flatten_chunks(&chunks(&[
@@ -269,8 +268,7 @@ fn a_path_into_the_crate_outside_an_import_is_rejected() {
     }
 }
 
-/// A glob import is rejected, since the names it binds cannot be
-/// deduplicated.
+/// A glob import is rejected, since the names it binds cannot be deduplicated.
 #[test]
 fn a_glob_import_is_rejected() {
     let result = flatten_chunks(&chunks(&[("a", "use std::io::*;\n")]));
@@ -327,16 +325,16 @@ fn a_test_chunk_holding_anything_but_tests_is_rejected() {
     }
 }
 
-/// A test outside a test chunk is rejected, since the line count would count
-/// it as part of the program.
+/// A test outside a test chunk is rejected, since the line count would count it
+/// as part of the program.
 #[test]
 fn a_test_outside_a_test_chunk_is_rejected() {
     let result = flatten_chunks(&chunks(&[(ROOT, "#[test]\nfn checks() {}\n")]));
     assert!(matches!(result, Err(error) if error.contains("`#[cfg(test)]`")));
 }
 
-/// `#[cfg(test)]` is rejected anywhere but alone on a module declaration: on
-/// an import, a test, any other item, a method, or the whole file, and beside
+/// `#[cfg(test)]` is rejected anywhere but alone on a module declaration: on an
+/// import, a test, any other item, a method, or the whole file, and beside
 /// another attribute on a declaration.
 #[test]
 fn cfg_test_anywhere_but_alone_on_a_module_declaration_is_rejected() {
@@ -356,8 +354,8 @@ fn cfg_test_anywhere_but_alone_on_a_module_declaration_is_rejected() {
     }
 }
 
-/// Every chunk below a module declared with `#[cfg(test)]` is a test chunk,
-/// the module's own and its descendants', and every other chunk is not.
+/// Every chunk below a module declared with `#[cfg(test)]` is a test chunk, the
+/// module's own and its descendants', and every other chunk is not.
 #[test]
 fn a_cfg_test_module_and_its_descendants_hold_test_chunks() {
     let example = read(&[
@@ -386,13 +384,12 @@ fn a_cfg_test_module_and_its_descendants_hold_test_chunks() {
     assert_eq!(chunks, expected);
 }
 
-/// An example's chunks follow source order: each file's items where they
-/// stand, and each declared module's chunks where the file declares it.
+/// An example's chunks follow source order: each file's items where they stand,
+/// and each declared module's chunks where the file declares it.
 ///
-/// A file's items come before its modules when they precede the
-/// declarations, between them when they stand between, after them when they
-/// follow, on both sides when they stand on both, and not at all when the
-/// file has none.
+/// A file's items come before its modules when they precede the declarations,
+/// between them when they stand between, after them when they follow, on both
+/// sides when they stand on both, and not at all when the file has none.
 #[test]
 fn chunks_follow_source_order_through_module_declarations() {
     let example = read(&[
@@ -422,9 +419,8 @@ fn chunks_follow_source_order_through_module_declarations() {
     );
 }
 
-/// A module's prose renders where it is declared, and an item's prose where
-/// the item stands, an import's included, so prose and code keep source
-/// order.
+/// A module's prose renders where it is declared, and an item's prose where the
+/// item stands, an import's included, so prose and code keep source order.
 ///
 /// A module's prose is its declaration's `///` and then its file's `//!`. The
 /// crate root's `//!` never renders, and flattening deletes every doc comment
@@ -473,9 +469,9 @@ fn prose_renders_where_its_module_is_declared_and_where_its_item_stands() {
     );
 }
 
-/// Prose drops the indentation every non-blank line of its doc comment
-/// shares, and keeps the rest, as rustdoc does: an indented code block stays
-/// indented relative to the text around it, and blank lines stay blank.
+/// Prose drops the indentation every non-blank line of its doc comment shares,
+/// and keeps the rest, as rustdoc does: an indented code block stays indented
+/// relative to the text around it, and blank lines stay blank.
 #[test]
 fn prose_drops_only_the_indentation_its_lines_share() {
     let example = read(&[(
@@ -488,9 +484,9 @@ fn prose_drops_only_the_indentation_its_lines_share() {
     );
 }
 
-/// A doc comment anywhere but on a top-level item is rejected, since its
-/// prose would interrupt an item's code: on an associated item, a field, a
-/// variant, or an item inside a body.
+/// A doc comment anywhere but on a top-level item is rejected, since its prose
+/// would interrupt an item's code: on an associated item, a field, a variant,
+/// or an item inside a body.
 #[test]
 fn a_doc_comment_inside_an_item_is_rejected() {
     for source in [
@@ -512,9 +508,9 @@ fn a_doc_comment_inside_an_item_is_rejected() {
 /// lines a column of `*` decorates, is rejected, on an item or a module
 /// declaration alike.
 ///
-/// rustdoc strips such a column, setting aside a first line that does not
-/// start with `*`, so the decorated cases include a block whose text starts
-/// on its opening line.
+/// rustdoc strips such a column, setting aside a first line that does not start
+/// with `*`, so the decorated cases include a block whose text starts on its
+/// opening line.
 #[test]
 fn prose_in_anything_but_plain_doc_comments_is_rejected() {
     for (main, reason) in [
@@ -547,10 +543,10 @@ fn prose_in_anything_but_plain_doc_comments_is_rejected() {
 /// line, without the indentation they share, and it joins the line comments
 /// around it line by line, each run unindented on its own.
 ///
-/// Text on the line that opens or closes a block is prose too, as rustdoc
-/// reads it. A line that starts with `*` stays prose when not every line
-/// does, so `**bold**` at the start of a line is bold rather than decoration,
-/// and so does a one-line block's.
+/// Text on the line that opens or closes a block is prose too, as rustdoc reads
+/// it. A line that starts with `*` stays prose when not every line does, so
+/// `**bold**` at the start of a line is bold rather than decoration, and so
+/// does a one-line block's.
 #[test]
 fn block_doc_comments_read_as_rustdoc_reads_them() {
     let example = read(&[
@@ -580,12 +576,11 @@ fn block_doc_comments_read_as_rustdoc_reads_them() {
     );
 }
 
-/// The body renders prose as written and each chunk with text as its
-/// fragment, skipping a chunk that flattening leaves empty.
+/// The body renders prose as written and each chunk with text as its fragment,
+/// skipping a chunk that flattening leaves empty.
 ///
 /// A skipped chunk is left out of later fragments too, so the last chunk with
-/// text shows the program complete, with no dead-code allowance or stub
-/// `main`.
+/// text shows the program complete, with no dead-code allowance or stub `main`.
 #[test]
 fn the_body_renders_prose_and_skips_empty_chunks() {
     let parts = [
@@ -648,8 +643,8 @@ fn every_html_comment_divides_text() {
 }
 
 /// `src/tutorial.rs` passes the include check exactly when it includes every
-/// rendered piece once, in order, at the paths the build script writes them
-/// to, and a failure names what it includes.
+/// rendered piece once, in order, at the paths the build script writes them to,
+/// and a failure names what it includes.
 #[test]
 fn the_tutorial_must_include_every_piece_once_in_order() {
     let tutorial = |pieces: &[usize]| -> String {
@@ -680,8 +675,8 @@ fn the_tutorial_must_include_every_piece_once_in_order() {
     }
 }
 
-/// An inline test module reads in place, as a file module would, and its
-/// chunks show without the indentation its braces add.
+/// An inline test module reads in place, as a file module would, and its chunks
+/// show without the indentation its braces add.
 ///
 /// Its prose, the doc comment on its declaration and then its `//!`, renders
 /// where it is declared, its items form test chunks there, and flattening
@@ -755,8 +750,8 @@ fn an_inline_module_reads_in_place_and_an_empty_one_renders_prose_alone() {
 }
 
 /// Prose on a navigation import renders where the import stands, alone in a
-/// module with no code or closing a module after its last item, and
-/// flattening deletes the navigation imports with their prose.
+/// module with no code or closing a module after its last item, and flattening
+/// deletes the navigation imports with their prose.
 #[test]
 fn prose_on_a_navigation_import_renders_where_it_stands() {
     let example = read(&[
@@ -803,9 +798,9 @@ fn prose_on_a_navigation_import_renders_where_it_stands() {
 /// declared after it, with `crate` past either end of the declarations.
 ///
 /// The check is exhausted over chains of up to three modules, breaking each
-/// module's links in each way: a link missing, aimed at the module itself,
-/// or standing anywhere but at its end of the file. A module declared inline
-/// is rejected, since it has no file to open and close.
+/// module's links in each way: a link missing, aimed at the module itself, or
+/// standing anywhere but at its end of the file. A module declared inline is
+/// rejected, since it has no file to open and close.
 #[test]
 fn every_module_the_root_declares_must_link_its_neighbors() {
     let target = |names: &[String], index: Option<usize>| {
@@ -864,9 +859,9 @@ fn every_module_the_root_declares_must_link_its_neighbors() {
     assert!(matches!(&result, Err(error) if error.contains("file of its own")));
 }
 
-/// A literal spanning several lines inside an inline module is rejected,
-/// since removing the module's indentation would change its value, even when
-/// its continuation lines are indented less than the module.
+/// A literal spanning several lines inside an inline module is rejected, since
+/// removing the module's indentation would change its value, even when its
+/// continuation lines are indented less than the module.
 #[test]
 fn a_multi_line_literal_in_an_inline_module_is_rejected() {
     for literal in ["\"one\n        two\"", "\"one\ntwo\""] {
@@ -898,8 +893,8 @@ fn only_prefix_fragments_allow_unused_items_and_stub_main() {
     assert_eq!(last, "\n```no_run\n# struct A;\n#\nfn main() {}\n```\n");
 }
 
-/// A chunk line that rustdoc would hide or unescape is rejected, since it
-/// would vanish from the fragment the reader sees.
+/// A chunk line that rustdoc would hide or unescape is rejected, since it would
+/// vanish from the fragment the reader sees.
 #[test]
 fn a_chunk_line_rustdoc_would_hide_is_rejected() {
     for line in ["#", "  # hidden", "## unescaped"] {
@@ -961,8 +956,8 @@ proptest! {
     }
 }
 
-/// One top-level item of a generated file, with the lines of its doc comment
-/// if it has one.
+/// One top-level item of a generated file, with the lines of its doc comment if
+/// it has one.
 #[derive(Clone, Debug)]
 struct Generated {
     /// What the item is.
@@ -981,8 +976,8 @@ enum Kind {
 }
 
 impl Generated {
-    /// The item's code, given its position in the file, which keeps every
-    /// name it binds unique.
+    /// The item's code, given its position in the file, which keeps every name
+    /// it binds unique.
     fn code(&self, position: usize) -> String {
         match self.kind {
             Kind::Import => format!("use dep{position}::Name{position};"),
@@ -996,8 +991,8 @@ fn doc_line() -> impl Strategy<Value = String> {
     prop_oneof![Just(String::new()), "[a-z]([a-z ]{0,8}[a-z])?"]
 }
 
-/// An item of a generated file, an import or a definition, either of which
-/// may carry a doc comment.
+/// An item of a generated file, an import or a definition, either of which may
+/// carry a doc comment.
 fn generated_item() -> impl Strategy<Value = Generated> {
     (
         prop_oneof![Just(Kind::Import), Just(Kind::Definition)],

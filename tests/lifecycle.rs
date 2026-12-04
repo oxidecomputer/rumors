@@ -59,9 +59,9 @@ const MAX_MID_FLIGHT_POLLS: usize = 100_000;
 /// [`DIVERGENT_MESSAGES`] unshared messages committed on each side.
 ///
 /// Construction is deterministic for one seed: the seed fixes the network's
-/// secret, versions derive from the join order, and message identity from
-/// the version alone, so two calls with one seed build pairs whose gossip
-/// sessions are byte-for-byte the same size. The epilogue-residue test's
+/// secret, versions derive from the join order, and message identity from the
+/// version alone, so two calls with one seed build pairs whose gossip sessions
+/// are byte-for-byte the same size. The epilogue-residue test's
 /// measure-then-replay rests on this.
 async fn divergent_pair(network: NetworkSeed) -> (Peer<u64>, Peer<u64>) {
     let a: Peer<u64> = network.builder().sync_memory_budget(0).seed();

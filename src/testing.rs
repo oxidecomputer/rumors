@@ -72,8 +72,9 @@ pub use crate::tree::mirror::streaming::remote::{
 /// ([`SESSION_ALLOWANCE`] at the default target), so its ledger admits work
 /// against the budget less both.
 ///
-/// A memory budget at or below the two together, which only [`ledger_budget`](crate::PeerBuilder::ledger_budget)
-/// reaches, admits work within the bounds alone.
+/// A memory budget at or below the two together, which only
+/// [`ledger_budget`](crate::PeerBuilder::ledger_budget) reaches, admits work
+/// within the bounds alone.
 pub const FLOOR_ALLOWANCE: usize =
     floor_allowance::<<Local as Backend>::Erased, <Local as Backend>::Error>();
 
@@ -244,9 +245,9 @@ pub fn memory_connection(capacity: usize) -> (MemoryEnd, MemoryEnd) {
 /// Width of the subtree digests consumed by [`branch_hash`].
 pub const MERKLE_HASH_LEN: usize = TREE_HASH_LEN;
 
-/// Hash the branch at `height` with compressed prefix `prefix` over
-/// `children`, given in ascending radix order with their digests, through the
-/// production preimage builder.
+/// Hash the branch at `height` with compressed prefix `prefix` over `children`,
+/// given in ascending radix order with their digests, through the production
+/// preimage builder.
 ///
 /// The branch-hashing benchmark uses this test-only entry so it cannot drift
 /// from the implementation whose feeding strategy it measures.
@@ -320,7 +321,8 @@ pub struct NodeCensus {
 ///
 /// Every constructed or cloned node handle counts one and every drop releases
 /// one, so `peak` is exact concurrent residency: the measurable shadow of the
-/// memory bound [`PeerBuilder::sync_memory_budget`](crate::PeerBuilder::sync_memory_budget)
+/// memory bound
+/// [`PeerBuilder::sync_memory_budget`](crate::PeerBuilder::sync_memory_budget)
 /// derives. The counters are process-global; tests that assert on them must own
 /// the process (one test per process under nextest).
 pub fn node_census() -> NodeCensus {

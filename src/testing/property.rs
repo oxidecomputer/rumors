@@ -10,10 +10,10 @@
 //! derives the secret from a ChaCha stream whose output for a given seed is the
 //! same on every platform.
 //!
-//! One draw stays outside every seed: a join, in tests as everywhere,
-//! draws the ephemeral P-256 key of its key exchange from the operating system.
-//! A failure that depends on the value of that key cannot be replayed from a
-//! seed, and the tests accept that.
+//! One draw stays outside every seed: a join, in tests as everywhere, draws the
+//! ephemeral P-256 key of its key exchange from the operating system. A failure
+//! that depends on the value of that key cannot be replayed from a seed, and
+//! the tests accept that.
 //!
 //! A test takes its seed in one of two ways, by what it asserts:
 //!
@@ -65,9 +65,9 @@ pub use crate::divided_proptest;
 /// The seed of one test network's secret.
 ///
 /// Create each network once from its seed, and let other members join it by
-/// joining. Two peers created from one seed share the network's identity
-/// *and* its whole party, so letting them gossip breaks the linearity of
-/// parties. A test that needs two independent networks draws two seeds.
+/// joining. Two peers created from one seed share the network's identity *and*
+/// its whole party, so letting them gossip breaks the linearity of parties. A
+/// test that needs two independent networks draws two seeds.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct NetworkSeed(u64);
 
@@ -94,8 +94,8 @@ impl NetworkSeed {
         self.builder().seed()
     }
 
-    /// Configure the first peer of the network this seed names, before
-    /// seeding it.
+    /// Configure the first peer of the network this seed names, before seeding
+    /// it.
     pub fn builder<T>(self) -> PeerBuilder<T>
     where
         T: Serialize + DeserializeOwned + Eq + Send + Sync + 'static,

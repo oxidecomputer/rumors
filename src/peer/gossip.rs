@@ -1,6 +1,5 @@
 //! The wire-session drivers for [`Peer`]: [`join`](crate::PeerBuilder::join),
-//! [`gossip_stream`](crate::Peer::gossip_stream), and
-//! [`retire`](Peer::retire).
+//! [`gossip_stream`](crate::Peer::gossip_stream), and [`retire`](Peer::retire).
 //!
 //! A [`ForkGuard`] restores donation forks abandoned before transmission.
 //! Retirement owns its consumed `Peer` until the outcome determines whether the
@@ -84,9 +83,8 @@ type RemoteParticipant<'a> = streaming_remote::Handshaking<Local, DynRead<'a>, D
 ///   network, and carries a [`Connection`] that indicates whether the
 ///   connection can be safely reused.
 /// - [`Declined`](Self::Declined) and [`Recovered`](Self::Recovered) both
-///   represent failures to retire, and both return the original
-///   [`Peer`], so it can retry retirement; dropping either result
-///   discards that peer.
+///   represent failures to retire, and both return the original [`Peer`], so it
+///   can retry retirement; dropping either result discards that peer.
 ///   - [`Declined`](Retire::Declined) indicates that the counterparty was also
 ///     attempting to retire, which means you probably shouldn't retry retiring
 ///     into it again, since this error would likely occur again.
@@ -158,21 +156,20 @@ impl<T: Send + Sync + 'static, R, W, B: MaybeBookmark> fmt::Debug for Retire<T, 
 
 /// Information about one completed gossip session.
 ///
-/// This is returned by [`gossip_once`](crate::Peer::gossip_once) or yielded
-/// by [`gossip_stream`](crate::Peer::gossip_stream) repeatedly.
+/// This is returned by [`gossip_once`](crate::Peer::gossip_once) or yielded by
+/// [`gossip_stream`](crate::Peer::gossip_stream) repeatedly.
 ///
 /// This report originates only from successful gossip sessions; failures report
 /// an `Err` instead.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Gossiped {
-    /// The greatest [`Version`] now known to both peers who
-    /// just gossiped.
+    /// The greatest [`Version`] now known to both peers who just gossiped.
     ///
     /// Both sides absorbed all messages in the causal past or equal to this
-    /// [`Version`]. Concurrency may mean that by the time the
-    /// session commits, the overall [`Version`] of either side may be greater
-    /// than this, due to absorbing other changes.
+    /// [`Version`]. Concurrency may mean that by the time the session commits,
+    /// the overall [`Version`] of either side may be greater than this, due to
+    /// absorbing other changes.
     pub converged: Version,
     /// The local side's perspective about which side initiated this round of
     /// gossip.
@@ -180,16 +177,14 @@ pub struct Gossiped {
     /// Both sides may believe they initiated: if both race to initiate, the two
     /// symmetrical initiations merge into one gossip session.
     ///
-    /// If the local peer reports that it [`Participant::Local`], the
-    /// remote peer may or may not also believe the same.
+    /// If the local peer reports that it [`Participant::Local`], the remote
+    /// peer may or may not also believe the same.
     ///
-    /// If the local peer reports that the remote
-    /// [`Participant::Remote`], then the remote definitely believes
-    /// that it [`Participant::Local`]; two peers cannot both
-    /// simultaneously believe that the other side initiated.
+    /// If the local peer reports that the remote [`Participant::Remote`], then
+    /// the remote definitely believes that it [`Participant::Local`]; two peers
+    /// cannot both simultaneously believe that the other side initiated.
     pub led: Participant,
-    /// Local statistics about the gossip session, useful for reporting
-    /// metrics.
+    /// Local statistics about the gossip session, useful for reporting metrics.
     ///
     /// See [`SessionStats`] for each field's meaning.
     pub stats: SessionStats,
@@ -205,7 +200,8 @@ pub enum Participant {
 }
 
 /// The policy by which a stream item for
-/// [`PeerBuilder::gossip_when`](crate::PeerBuilder::gossip_when) requests a gossip session.
+/// [`PeerBuilder::gossip_when`](crate::PeerBuilder::gossip_when) requests a
+/// gossip session.
 ///
 /// Note that `(): Into<Gossip>` where `().into() == Gossip::WhenChanged`, so an
 /// ordinary stream of `()` acts as a sequence of "ticks" which initiate gossip
@@ -905,8 +901,8 @@ struct Reconciliation<'a> {
     /// ingress). Its depth limit rides the greeting, where the counterparty's
     /// must match.
     codec: PayloadCodec,
-    /// The keys of the network whose tree `root` is, or `None` for a
-    /// joining peer meeting another joining peer.
+    /// The keys of the network whose tree `root` is, or `None` for a joining
+    /// peer meeting another joining peer.
     ///
     /// Their path key places supplied leaves. A joining peer meeting another
     /// holds no network secret, lists nothing, and can be supplied nothing.
@@ -1247,9 +1243,9 @@ impl<T: Send + Sync + 'static, B: MaybeBookmark> Peer<T, B> {
     /// Run a single gossip session with a remote peer.
     ///
     /// The configured
-    /// [`PeerBuilder::gossip_timeout`](crate::PeerBuilder::gossip_timeout) applies
-    /// to this exchange. The initiation policy does not: this call always starts
-    /// a gossip session, regardless of
+    /// [`PeerBuilder::gossip_timeout`](crate::PeerBuilder::gossip_timeout)
+    /// applies to this exchange. The initiation policy does not: this call
+    /// always starts a gossip session, regardless of
     /// [`PeerBuilder::gossip_when`](crate::PeerBuilder::gossip_when) and
     /// [`PeerBuilder::gossip_until`](crate::PeerBuilder::gossip_until).
     pub async fn gossip_once<R, W>(&self, read: R, write: W) -> Result<(Gossiped, R, W), Error<B>>

@@ -1,5 +1,5 @@
-//! The join's secret item: its framing, its round trip, and the typed defect
-//! or transport error each failure maps to.
+//! The join's secret item: its framing, its round trip, and the typed defect or
+//! transport error each failure maps to.
 
 use proptest::prelude::*;
 
@@ -85,8 +85,8 @@ fn an_altered_opening_is_a_malformed_item() {
     }
 }
 
-/// A provider that sends one network's secret while declaring another fails
-/// the identifier check as `WrongNetwork`, naming both identifiers.
+/// A provider that sends one network's secret while declaring another fails the
+/// identifier check as `WrongNetwork`, naming both identifiers.
 #[test]
 fn a_secret_of_another_network_fails_the_identifier_check() {
     let sent = NetworkSecret::from_bytes([1; NETWORK_BYTES]);

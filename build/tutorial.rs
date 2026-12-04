@@ -2,25 +2,25 @@
 //! flattens its code into one program, and renders each chunk of that program
 //! as a code fragment between the prose.
 //!
-//! The example is an ordinary crate, read in source order: each file's items
-//! in the order they stand, descending into each module where its file
-//! declares it. Doc comments carry the tutorial's prose, written as `///` or
-//! `//!` line comments, or as `/** */` or `/*! */` block comments:
+//! The example is an ordinary crate, read in source order: each file's items in
+//! the order they stand, descending into each module where its file declares
+//! it. Doc comments carry the tutorial's prose, written as `///` or `//!` line
+//! comments, or as `/** */` or `/*! */` block comments:
 //!
-//! - A module's prose is the outer doc comment on its declaration (`///`
-//!   above `mod key;`), followed by the inner doc comment (`//!` or `/*!`) at
-//!   the top of its file, or just inside its braces for an inline module. It
-//!   renders where the module is declared, before any of the module's code.
-//!   The crate root's inner doc comment documents the example alone and never
-//!   renders, since `src/tutorial.rs` introduces the tutorial.
+//! - A module's prose is the outer doc comment on its declaration (`///` above
+//!   `mod key;`), followed by the inner doc comment (`//!` or `/*!`) at the top
+//!   of its file, or just inside its braces for an inline module. It renders
+//!   where the module is declared, before any of the module's code. The crate
+//!   root's inner doc comment documents the example alone and never renders,
+//!   since `src/tutorial.rs` introduces the tutorial.
 //! - An item's prose is the outer doc comment on a top-level item, an import
 //!   included. It renders where the item stands, so the page shows prose and
-//!   code in source order: an import above a documented item ends the
-//!   fragment before that item's prose, and an import that should open the
-//!   fragment after the prose carries the prose itself.
+//!   code in source order: an import above a documented item ends the fragment
+//!   before that item's prose, and an import that should open the fragment
+//!   after the prose carries the prose itself.
 //!
-//! The example's source reads as a sequence of pages, one per module the
-//! crate root declares, in declaration order. Each module's file opens with a
+//! The example's source reads as a sequence of pages, one per module the crate
+//! root declares, in declaration order. Each module's file opens with a
 //! *navigation import* `pub use crate::previous as prev;` and closes with one
 //! `pub use crate::following as next;`, linking it to its neighbors, so an
 //! editor's "go to definition" pages through the tutorial; the first module's
@@ -31,47 +31,45 @@
 //! import closes a module with a paragraph after its last item, and prose on
 //! either import can stand alone in a module with no code.
 //!
-//! Every HTML comment in the prose is a *cut*: it divides the rendered
-//! tutorial into numbered pieces, which `src/tutorial.rs` includes in order,
-//! so that what belongs only to the rendered page can stand between them,
-//! such as text about reading the page or a value only the build computes. A
-//! cut can fall mid-sentence, and its text, which rustdoc and editors show as
-//! nothing, tells the source's reader what the rendered page holds there.
-//! [`check_includes`] holds `src/tutorial.rs` to including every piece once,
-//! in order, so no piece can go missing from the page.
+//! Every HTML comment in the prose is a *cut*: it divides the rendered tutorial
+//! into numbered pieces, which `src/tutorial.rs` includes in order, so that
+//! what belongs only to the rendered page can stand between them, such as text
+//! about reading the page or a value only the build computes. A cut can fall
+//! mid-sentence, and its text, which rustdoc and editors show as nothing, tells
+//! the source's reader what the rendered page holds there. [`check_includes`]
+//! holds `src/tutorial.rs` to including every piece once, in order, so no piece
+//! can go missing from the page.
 //!
 //! [`flatten`] rejects a doc comment anywhere else (on a field, a variant, an
 //! associated item, or an item inside a body), since its prose would interrupt
-//! one item's code. [`example`] rejects prose written as an
-//! explicit `#[doc]` attribute, or as a block comment decorated with a column
-//! of `*`.
+//! one item's code. [`example`] rejects prose written as an explicit `#[doc]`
+//! attribute, or as a block comment decorated with a column of `*`.
 //!
 //! A module stands in its own file, or inline in its parent's file as
-//! `mod name { ... }`. An inline module's items form chunks as a file's do,
-//! and their fragments show them without the indentation the module's braces
-//! add. Removing that indentation would change the value of a literal
-//! spanning several lines, so [`flatten`] rejects one inside an inline module.
-//! An inline module with no items renders its prose alone.
+//! `mod name { ... }`. An inline module's items form chunks as a file's do, and
+//! their fragments show them without the indentation the module's braces add.
+//! Removing that indentation would change the value of a literal spanning
+//! several lines, so [`flatten`] rejects one inside an inline module. An inline
+//! module with no items renders its prose alone.
 //!
 //! The prose and the module declarations divide each file into *chunks*: the
-//! stretches of its text between one module declaration or prose split and
-//! the next. The tutorial presents the program as one file, built up a chunk
-//! at a time, so flattening deletes what only the module structure needs:
-//! `mod` declarations, imports through `crate::`, `super::`, or `self::`,
-//! visibility, doc comments, and imports of names an earlier chunk already
-//! imported. Each deletion removes exactly the tokens involved and keeps the
-//! rest of the text byte for byte, comments included. A chunk that flattening
-//! leaves empty, such as one holding only imports within the crate, renders
-//! no fragment.
+//! stretches of its text between one module declaration or prose split and the
+//! next. The tutorial presents the program as one file, built up a chunk at a
+//! time, so flattening deletes what only the module structure needs: `mod`
+//! declarations, imports through `crate::`, `super::`, or `self::`, visibility,
+//! doc comments, and imports of names an earlier chunk already imported. Each
+//! deletion removes exactly the tokens involved and keeps the rest of the text
+//! byte for byte, comments included. A chunk that flattening leaves empty, such
+//! as one holding only imports within the crate, renders no fragment.
 //! Flattening also deletes the blank lines between consecutive imports, so a
 //! chunk's imports read as one block, in the order the source lists them,
 //! however its groups were separated for rustfmt, and it deletes every
 //! `#[rustfmt::skip]`, which only tells rustfmt how to treat the example's
 //! source.
 //!
-//! Flattening rejects what deletion alone cannot express: a crate-relative
-//! path outside an import, a name bound to two different things across the
-//! program, or a glob import.
+//! Flattening rejects what deletion alone cannot express: a crate-relative path
+//! outside an import, a name bound to two different things across the program,
+//! or a glob import.
 //!
 //! A module declared with `#[cfg(test)]`, and every module below it, holds
 //! *test chunks*: chunks of test functions, which carry an attribute named
@@ -81,11 +79,11 @@
 //! attribute included. The program's line count leaves test chunks out.
 //! `#[cfg(test)]` itself never reaches the one-file program, since flattening
 //! deletes the module declaration that carries it, and [`flatten`] rejects it
-//! anywhere else. The one-file program has no test module to hide test code
-//! in, so [`flatten`] also rejects anything in a test chunk but its tests and
-//! the imports flattening deletes, which would reach the reader's non-test
-//! build: an import of new names belongs inside the test that uses it. It
-//! rejects a test outside a test chunk too, which the line count would include.
+//! anywhere else. The one-file program has no test module to hide test code in,
+//! so [`flatten`] also rejects anything in a test chunk but its tests and the
+//! imports flattening deletes, which would reach the reader's non-test build:
+//! an import of new names belongs inside the test that uses it. It rejects a
+//! test outside a test chunk too, which the line count would include.
 //!
 //! Each fragment is a `no_run` doctest whose hidden lines hold every earlier
 //! chunk, so the doctests compile every prefix of the program: a chunk that
@@ -96,12 +94,12 @@
 //! against exactly the prefix it appears in.
 //!
 //! The prose names items as the example's code does, but the rendered page
-//! documents a module of the library, where neither the library's own name
-//! nor the example's imports are in scope. [`flatten`] therefore also returns
-//! the program's top-level imports from outside the example, and
-//! [`imports_module`] renders them, with the library's name bound to `crate`,
-//! for `src/tutorial.rs` to include, so each intra-doc link in the prose
-//! resolves on the page as it does in the example.
+//! documents a module of the library, where neither the library's own name nor
+//! the example's imports are in scope. [`flatten`] therefore also returns the
+//! program's top-level imports from outside the example, and [`imports_module`]
+//! renders them, with the library's name bound to `crate`, for
+//! `src/tutorial.rs` to include, so each intra-doc link in the prose resolves
+//! on the page as it does in the example.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -152,8 +150,8 @@ pub struct Chunk {
     pub file: String,
     /// The file's complete source text.
     pub source: String,
-    /// The byte range of `source` the chunk covers, which holds whole items
-    /// and never part of one.
+    /// The byte range of `source` the chunk covers, which holds whole items and
+    /// never part of one.
     pub range: Range<usize>,
     /// Whether the chunk is a test chunk: one inside a module declared with
     /// `#[cfg(test)]`, directly or through an ancestor.
@@ -170,8 +168,8 @@ pub fn example(dir: &Path) -> Result<Example, String> {
     Ok(example)
 }
 
-/// Where a run of items being read stands: its module and the file that
-/// holds it.
+/// Where a run of items being read stands: its module and the file that holds
+/// it.
 struct Place<'a> {
     /// The example's directory.
     dir: &'a Path,
@@ -213,8 +211,8 @@ impl Example {
         self.read_items(&place, &parsed.items, start..source.len(), test)
     }
 
-    /// Add the parts of `items`, the items of one module standing in `range`
-    /// of their file, as test chunks if `test`.
+    /// Add the parts of `items`, the items of one module standing in `range` of
+    /// their file, as test chunks if `test`.
     ///
     /// Each item adds its prose and its code in source order, and each module
     /// declaration adds its prose and then the declared module's parts, read
@@ -310,8 +308,8 @@ impl Example {
     }
 }
 
-/// The end of the whole lines of the last inner attribute among
-/// `attributes`, or `None` if they hold none.
+/// The end of the whole lines of the last inner attribute among `attributes`,
+/// or `None` if they hold none.
 fn after_inner_attributes(attributes: &[Attribute], lines: &Lines) -> Option<usize> {
     attributes
         .iter()
@@ -339,10 +337,9 @@ fn shared_indentation<'a>(lines: impl IntoIterator<Item = &'a str>) -> Option<us
         .min()
 }
 
-/// `text` with its first `indentation` characters removed from each line,
-/// which removes only spaces and tabs when `indentation` is at most the
-/// text's [`shared_indentation`]; a blank line shorter than that becomes
-/// empty.
+/// `text` with its first `indentation` characters removed from each line, which
+/// removes only spaces and tabs when `indentation` is at most the text's
+/// [`shared_indentation`]; a blank line shorter than that becomes empty.
 fn unindent(text: &str, indentation: usize) -> String {
     text.split('\n')
         .map(|line| line.chars().skip(indentation).collect::<String>())
@@ -354,12 +351,11 @@ fn unindent(text: &str, indentation: usize) -> String {
 /// none but blank lines.
 ///
 /// A run of `///` or `//!` line comments contributes one line of prose per
-/// comment. A `/** */` or `/*! */` block comment contributes its lines, less
-/// an opening or closing line that holds nothing but whitespace. Each run and
-/// each block drops the indentation, in
-/// spaces and tabs, that its non-blank lines share, which for a run of line
-/// comments is usually the one space after each marker; the pieces then join
-/// line by line, as rustdoc joins them.
+/// comment. A `/** */` or `/*! */` block comment contributes its lines, less an
+/// opening or closing line that holds nothing but whitespace. Each run and each
+/// block drops the indentation, in spaces and tabs, that its non-blank lines
+/// share, which for a run of line comments is usually the one space after each
+/// marker; the pieces then join line by line, as rustdoc joins them.
 fn prose(attributes: &[Attribute], lines: &Lines, file: &str) -> Result<Option<String>, String> {
     let mut groups: Vec<Vec<String>> = Vec::new();
     let mut in_line_run = false;
@@ -455,8 +451,8 @@ fn is_doc(attribute: &Attribute) -> bool {
 }
 
 /// The direction and target of `item` if it has the form of a navigation
-/// import, `use path as prev;` or `use path as next;`: `("prev", "crate::table")`
-/// for `pub use crate::table as prev;`.
+/// import, `use path as prev;` or `use path as next;`:
+/// `("prev", "crate::table")` for `pub use crate::table as prev;`.
 fn link(item: &Item) -> Option<(String, String)> {
     let Item::Use(import) = item else {
         return None;
@@ -483,8 +479,8 @@ fn link(item: &Item) -> Option<(String, String)> {
 ///
 /// A module links its neighbors when its file's first item is `pub use
 /// <previous> as prev;` and its last is `pub use <following> as next;`, where
-/// the neighbors are the modules declared just before and after it, or
-/// `crate` past either end of the declarations.
+/// the neighbors are the modules declared just before and after it, or `crate`
+/// past either end of the declarations.
 pub fn check_navigation(dir: &Path) -> Result<(), String> {
     let read = |name: &str| {
         let path = dir.join(format!("{name}.rs"));
@@ -614,8 +610,8 @@ pub struct Flattened {
     /// The chunk's text, which its fragment shows.
     pub text: String,
     /// For a test chunk, its text with each test attribute replaced by
-    /// [`ALLOW_DEAD_CODE`], which its fragment hides after the text; `None`
-    /// for any other chunk.
+    /// [`ALLOW_DEAD_CODE`], which its fragment hides after the text; `None` for
+    /// any other chunk.
     pub test_copy: Option<String>,
 }
 
@@ -663,13 +659,13 @@ pub fn flatten(chunks: &[Chunk]) -> Result<FlatProgram, String> {
     Ok(FlatProgram { chunks, imports })
 }
 
-/// The Rust source of the imports that give the tutorial module the names
-/// the example's code has, so the prose's intra-doc links resolve on the
-/// rendered page as they do in the example.
+/// The Rust source of the imports that give the tutorial module the names the
+/// example's code has, so the prose's intra-doc links resolve on the rendered
+/// page as they do in the example.
 ///
 /// The example depends on the crate named `crate_name`, which the page
-/// documents from inside, so the source binds that name to `crate` and
-/// leaves out an import of the crate itself.
+/// documents from inside, so the source binds that name to `crate` and leaves
+/// out an import of the crate itself.
 pub fn imports_module(imports: &[Import], crate_name: &str) -> String {
     let mut out = format!(
         "// The kv example's top-level imports from outside it, which the tutorial\n\
@@ -695,8 +691,8 @@ pub fn imports_module(imports: &[Import], crate_name: &str) -> String {
 struct Program {
     /// Every module the example declares, whose paths flattening deletes.
     modules: BTreeSet<String>,
-    /// Each imported name, with the path it imports and the chunk that
-    /// imported it first.
+    /// Each imported name, with the path it imports and the chunk that imported
+    /// it first.
     imports: BTreeMap<String, (String, String)>,
     /// Each name an item defines, with the chunk that defines it.
     items: BTreeMap<String, String>,
@@ -856,8 +852,8 @@ impl Program {
         Ok(Flattened { text, test_copy })
     }
 
-    /// Bind the names an import introduces, returning what replaces the
-    /// import in the one-file program.
+    /// Bind the names an import introduces, returning what replaces the import
+    /// in the one-file program.
     ///
     /// It returns nothing if every name is new and so the import stays as
     /// written, the new names alone if only some are, and an empty text if none
@@ -920,9 +916,9 @@ impl Program {
     }
 }
 
-/// The items whose first token stands in `range`: items of `items`, or of
-/// the inline module among them, at any depth, whose braces enclose `range`;
-/// and whether they come from an inline module.
+/// The items whose first token stands in `range`: items of `items`, or of the
+/// inline module among them, at any depth, whose braces enclose `range`; and
+/// whether they come from an inline module.
 fn items_in<'a>(
     mut items: &'a [Item],
     range: &Range<usize>,
@@ -1104,8 +1100,8 @@ fn defined_name(item: &Item) -> Option<String> {
     Some(ident.to_string())
 }
 
-/// Every `#[rustfmt::skip]` among `items` other than imports, at any depth:
-/// on an item, a field, or a method, or inside a body.
+/// Every `#[rustfmt::skip]` among `items` other than imports, at any depth: on
+/// an item, a field, or a method, or inside a body.
 ///
 /// Flattening deletes an import's `#[rustfmt::skip]` with the import's own
 /// edits, since deleting a whole import deletes its attributes too, and two
@@ -1250,9 +1246,8 @@ fn visibilities(item: &Item) -> impl Iterator<Item = &Visibility> {
 
 impl Program {
     /// Reject a path through `crate`, `super`, `self`, or a module of the
-    /// example anywhere in `item`, macro arguments included: flattening
-    /// deletes the imports such paths rely on, so it cannot keep them
-    /// meaningful.
+    /// example anywhere in `item`, macro arguments included: flattening deletes
+    /// the imports such paths rely on, so it cannot keep them meaningful.
     fn reject_crate_paths(&self, chunk: &Chunk, item: &Item) -> Result<(), String> {
         struct Finder<'a> {
             modules: Vec<&'a String>,
@@ -1333,8 +1328,8 @@ impl<'a> Lines<'a> {
         Self { source, starts }
     }
 
-    /// The byte offset of a span position (a 1-based line and a 0-based
-    /// column counted in characters).
+    /// The byte offset of a span position (a 1-based line and a 0-based column
+    /// counted in characters).
     fn offset(&self, at: LineColumn) -> usize {
         let start = self.starts[at.line - 1];
         self.source[start..]
@@ -1353,9 +1348,9 @@ impl<'a> Lines<'a> {
 
     /// Where a chunk boundary in front of the token at `offset` falls.
     ///
-    /// It falls at the start of the token's line when only whitespace
-    /// precedes the token there, so the boundary carries the line's
-    /// indentation along with it, and at the token itself otherwise.
+    /// It falls at the start of the token's line when only whitespace precedes
+    /// the token there, so the boundary carries the line's indentation along
+    /// with it, and at the token itself otherwise.
     fn boundary(&self, offset: usize) -> usize {
         let line_start = self.source[..offset]
             .rfind('\n')
@@ -1396,8 +1391,8 @@ impl<'a> Lines<'a> {
         }
     }
 
-    /// An edit deleting the blank lines between `above` and `below`, if
-    /// nothing but blank lines separates them.
+    /// An edit deleting the blank lines between `above` and `below`, if nothing
+    /// but blank lines separates them.
     ///
     /// The edit starts after the line `above` ends on and stops at the line
     /// `below` starts on, so it touches but never overlaps the whole-line edit
@@ -1461,8 +1456,8 @@ struct Edit {
     replacement: String,
 }
 
-/// Apply `edits`, which must not overlap and must fall inside `range`, to
-/// the `range` of `source`.
+/// Apply `edits`, which must not overlap and must fall inside `range`, to the
+/// `range` of `source`.
 fn apply<'e>(
     source: &str,
     range: &Range<usize>,
@@ -1550,12 +1545,12 @@ fn hidden(line: &str) -> String {
 /// Render the tutorial: each prose part, and each chunk's fragment, given
 /// `flattened`, the flattening of every chunk the parts refer to.
 ///
-/// Each cut in the prose ends one piece of the rendered tutorial and starts
-/// the next, so the result holds one more piece than the prose holds cuts.
+/// Each cut in the prose ends one piece of the rendered tutorial and starts the
+/// next, so the result holds one more piece than the prose holds cuts.
 ///
 /// A chunk that flattening leaves empty renders nothing, and its fragment is
-/// left out of every later fragment's hidden lines, so the last chunk with
-/// text is the one whose fragment shows the program complete.
+/// left out of every later fragment's hidden lines, so the last chunk with text
+/// is the one whose fragment shows the program complete.
 pub fn render(parts: &[Part], flattened: &[Flattened]) -> Result<Vec<String>, String> {
     let shown: Vec<Flattened> = flattened
         .iter()
@@ -1599,8 +1594,8 @@ const CUT_OPEN: &str = "<!--";
 /// The text that closes an HTML comment, and so every cut.
 const CUT_CLOSE: &str = "-->";
 
-/// `text` divided at each of its cuts, without the cuts: one more stretch
-/// than the text holds HTML comments. A comment without its closing `-->` is
+/// `text` divided at each of its cuts, without the cuts: one more stretch than
+/// the text holds HTML comments. A comment without its closing `-->` is
 /// rejected.
 pub fn split_at_cuts(text: &str) -> Result<Vec<&str>, String> {
     let mut stretches = Vec::new();
@@ -1625,9 +1620,9 @@ pub fn piece_path(index: usize) -> String {
     format!("{PIECES}/{index}.md")
 }
 
-/// Check that `tutorial`, the source of `src/tutorial.rs`, includes each of
-/// the rendered tutorial's `pieces` exactly once, in order, explaining the
-/// first difference otherwise.
+/// Check that `tutorial`, the source of `src/tutorial.rs`, includes each of the
+/// rendered tutorial's `pieces` exactly once, in order, explaining the first
+/// difference otherwise.
 ///
 /// An include is an inner `#![doc = include_str!(...)]` attribute whose
 /// arguments hold a string literal naming a piece's path, `"/tutorial/0.md"`

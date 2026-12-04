@@ -1,21 +1,20 @@
-//! Golden byte-level snapshots of a single join session: a stateless
-//! newcomer obtaining a fully-formed [`rumors::Peer`] from an established
-//! provider that drives `gossip` concurrently.
+//! Golden byte-level snapshots of a single join session: a stateless newcomer
+//! obtaining a fully-formed [`rumors::Peer`] from an established provider that
+//! drives `gossip` concurrently.
 //!
-//! The companion to `gossip_snapshot.rs` for the *join* leg of the
-//! protocol. Each test stages a provider, drives one join through the
-//! recording connection in [`common::gossip_snapshot::capture_session`], and
-//! pins every wire byte. Traffic is grouped by logical stream while preserving
-//! its exact per-stream order. Drift in the preamble, reconciliation, or
-//! trailing party hand-off shows up as a diff. Re-accept only after a
-//! deliberate protocol change: a new protocol version, never a mutation of an
-//! existing one. The re-accept procedure (`cargo insta review`) is in
-//! `AGENTS.md`.
+//! The companion to `gossip_snapshot.rs` for the *join* leg of the protocol.
+//! Each test stages a provider, drives one join through the recording
+//! connection in [`common::gossip_snapshot::capture_session`], and pins every
+//! wire byte. Traffic is grouped by logical stream while preserving its exact
+//! per-stream order. Drift in the preamble, reconciliation, or trailing party
+//! hand-off shows up as a diff. Re-accept only after a deliberate protocol
+//! change: a new protocol version, never a mutation of an existing one. The
+//! re-accept procedure (`cargo insta review`) is in `AGENTS.md`.
 //!
 //! Party convention: **A is the provider** — the established peer serving its
 //! state through `gossip` — and **B is the joining newcomer**, running
-//! [`Peer::join`]. The lone exception is [`mutual_join_bails`], where
-//! both sides join and neither has state to give.
+//! [`Peer::join`]. The lone exception is [`mutual_join_bails`], where both
+//! sides join and neither has state to give.
 //!
 //! As in `gossip_snapshot.rs` the payload is `u64` (a fixed 8 bytes, easy to
 //! spot in the hex), except [`string_payload`], which pins how a
@@ -29,9 +28,9 @@ use crate::common::gossip_snapshot::{capture_session, seeded};
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
-/// Capture one successful join: `provider` serves its state via `gossip`
-/// (party A) while a fresh newcomer runs [`Peer::join`] (party B) and is
-/// expected to be served a successor.
+/// Capture one successful join: `provider` serves its state via `gossip` (party
+/// A) while a fresh newcomer runs [`Peer::join`] (party B) and is expected to
+/// be served a successor.
 fn capture_join<T>(provider: Peer<T>) -> String
 where
     T: Serialize + DeserializeOwned + Eq + Send + Sync + 'static,
@@ -59,9 +58,9 @@ where
     )
 }
 
-/// Join from an *empty* provider: the minimal join session. After the
-/// preamble the provider serves an empty tree and hands off a freshly-forked
-/// party — the shortest path by which a newcomer joins a network.
+/// Join from an *empty* provider: the minimal join session. After the preamble
+/// the provider serves an empty tree and hands off a freshly-forked party — the
+/// shortest path by which a newcomer joins a network.
 #[test]
 fn empty_provider() {
     let provider: Peer<u64> = seeded();
@@ -95,8 +94,8 @@ fn string_payload() {
     insta::assert_snapshot!(capture_join(provider));
 }
 
-/// Both sides declare joining: neither has state to give, so each reads
-/// the other's join intent from the preamble and bails.
+/// Both sides declare joining: neither has state to give, so each reads the
+/// other's join intent from the preamble and bails.
 ///
 /// The capture pins the bytes of that mutual stand-down — the preamble exchange
 /// and nothing after it.

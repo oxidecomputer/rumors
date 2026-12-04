@@ -9,13 +9,13 @@ use crate::bookmark::{
 use super::Replica;
 use crate::Peer;
 
-/// The result of failing to attach a [`Bookmark`], with the
-/// [`Peer`] returned unchanged.
+/// The result of failing to attach a [`Bookmark`], with the [`Peer`] returned
+/// unchanged.
 ///
 /// This error is returned by [`PeerBuilder::seed`](super::PeerBuilder::seed) or
-/// [`Join::Unbookmarked`](super::Join::Unbookmarked). The peer is still
-/// usable without a bookmark, though it cannot persist or reclaim identity
-/// space. Repair or replace the storage, then try again.
+/// [`Join::Unbookmarked`](super::Join::Unbookmarked). The peer is still usable
+/// without a bookmark, though it cannot persist or reclaim identity space.
+/// Repair or replace the storage, then try again.
 #[derive(thiserror::Error)]
 #[error("could not attach bookmark to peer")]
 #[must_use = "a failed bookmark attachment returns the peer for continued use or retry"]

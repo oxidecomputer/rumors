@@ -10,11 +10,11 @@
 //! Every node seeds an empty network when it starts, and an empty node gives
 //! way to any node holding data, joining that node's network. So a partition
 //! cannot be formed by racing two nodes' first writes against their first
-//! meeting; the scenarios that need one let each side write before any node
-//! can reach the other.
+//! meeting; the scenarios that need one let each side write before any node can
+//! reach the other.
 //!
-//! The suite interrupts nodes with SIGINT to shut them down as Ctrl-C does,
-//! and so runs on Unix only.
+//! The suite interrupts nodes with SIGINT to shut them down as Ctrl-C does, and
+//! so runs on Unix only.
 
 #![cfg(unix)]
 
@@ -42,8 +42,8 @@ fn entries(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
         .collect()
 }
 
-/// The one value every node reports in `seen`, describing `seen` as `what`
-/// when the nodes differ or any reports none.
+/// The one value every node reports in `seen`, describing `seen` as `what` when
+/// the nodes differ or any reports none.
 fn agreement(what: &str, seen: &[Option<String>]) -> Result<String, String> {
     match seen {
         [Some(first), rest @ ..] if rest.iter().all(|other| other.as_ref() == Some(first)) => {
@@ -84,9 +84,9 @@ fn one_node_reads_its_own_writes_and_deletes() {
     );
 }
 
-/// A write with an empty key or an empty value anywhere in it is rejected
-/// whole with 422, storing none of its pairs, and a write without the form
-/// content type is rejected with 415.
+/// A write with an empty key or an empty value anywhere in it is rejected whole
+/// with 422, storing none of its pairs, and a write without the form content
+/// type is rejected with 415.
 #[test]
 fn a_write_with_an_empty_key_or_value_stores_nothing() {
     let dirs = Dirs::new();
@@ -187,8 +187,8 @@ fn nodes_in_one_network_merge_writes_made_apart() {
 }
 
 /// Two networks, b's and c's, each holding its own value of `k`, bridged by a
-/// node a that joined one of them: returned as (a, b, c) once a reports
-/// meeting the other.
+/// node a that joined one of them: returned as (a, b, c) once a reports meeting
+/// the other.
 fn partition(dirs: &Dirs) -> (Node, Node, Node) {
     let b = dirs.node("b").start();
     b.set(&[("k", "from-b")]);
@@ -306,8 +306,8 @@ fn nodes_starting_at_once_agree_on_one_credential() {
 /// Nodes reuse free bookmark slots before creating new ones.
 ///
 /// Three nodes hold slots 0, 1, and 2; after one is interrupted and another
-/// killed, the two nodes started next hold all three again; and with every
-/// slot held, the next node creates slot 3.
+/// killed, the two nodes started next hold all three again; and with every slot
+/// held, the next node creates slot 3.
 #[test]
 fn nodes_reuse_free_bookmark_slots_before_creating_more() {
     let dirs = Dirs::new();
@@ -332,12 +332,12 @@ fn nodes_reuse_free_bookmark_slots_before_creating_more() {
     held(&[0, 1, 2, 3]);
 }
 
-/// The command line rejects a peer that is not `host`, `host:port`, `port`,
-/// or `:port`.
+/// The command line rejects a peer that is not `host`, `host:port`, `port`, or
+/// `:port`.
 ///
 /// Each rejected value gets clap's usage error, exit status 2, naming the
-/// value; the command line accepts `localhost`, and `port` and `:port`, each
-/// of which reaches a node on that port of this machine.
+/// value; the command line accepts `localhost`, and `port` and `:port`, each of
+/// which reaches a node on that port of this machine.
 #[test]
 fn peers_parse_as_a_host_and_an_optional_port() {
     let dirs = Dirs::new();
@@ -373,10 +373,9 @@ fn peers_parse_as_a_host_and_an_optional_port() {
 /// The command line takes `port` or `:port` for `--gossip` and `--http`,
 /// keeping each flag's default host.
 ///
-/// A node started with `--gossip :0 --http 0` gossips on every interface,
-/// where another node reaches it, and serves HTTP on loopback alone; `:notaport`
-/// for either flag exits with clap's usage error, exit status 2, naming the
-/// value.
+/// A node started with `--gossip :0 --http 0` gossips on every interface, where
+/// another node reaches it, and serves HTTP on loopback alone; `:notaport` for
+/// either flag exits with clap's usage error, exit status 2, naming the value.
 #[test]
 fn listening_addresses_take_a_bare_port() {
     let dirs = Dirs::new();
@@ -469,8 +468,8 @@ fn interrupting_a_node_with_a_silent_gossip_connection_exits_cleanly() {
     assert!(status.success(), "{status}");
 }
 
-/// Interrupting a node whose only peer accepts connections but never answers
-/// a TLS handshake shuts it down with exit status 0.
+/// Interrupting a node whose only peer accepts connections but never answers a
+/// TLS handshake shuts it down with exit status 0.
 ///
 /// The node stops dialing in the middle of a handshake, and its attempt to
 /// retire to that peer gives up.
@@ -489,9 +488,9 @@ fn interrupting_a_node_whose_peer_never_answers_exits_cleanly() {
     assert!(status.success(), "{status}");
 }
 
-/// A node that retires cleanly gives its peer nothing to report: b dials a
-/// and replicates a write, b is interrupted and retires to a, and once a shuts
-/// down too, a's log holds no line about a connection ending.
+/// A node that retires cleanly gives its peer nothing to report: b dials a and
+/// replicates a write, b is interrupted and retires to a, and once a shuts down
+/// too, a's log holds no line about a connection ending.
 #[test]
 fn a_clean_departure_logs_nothing_on_the_peer() {
     let dirs = Dirs::new();

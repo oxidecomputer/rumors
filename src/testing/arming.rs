@@ -4,8 +4,8 @@
 //! A peer's settings are fixed when its builder seeds or joins, so a test that
 //! must observe, or impose a deadline on, only the sessions after its setup
 //! installs an armable fixture on the builder and arms it when setup ends. An
-//! inert deadline never expires, and an inert observer observes nothing, so
-//! the setup sessions run exactly as they would with neither installed.
+//! inert deadline never expires, and an inert observer observes nothing, so the
+//! setup sessions run exactly as they would with neither installed.
 
 use std::future::Future;
 use std::pin::Pin;

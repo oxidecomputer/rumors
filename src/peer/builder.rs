@@ -1,5 +1,4 @@
-//! Configure a join session and retain its settings when a retry is
-//! needed.
+//! Configure a join session and retain its settings when a retry is needed.
 
 use std::{marker::PhantomData, ops::RangeBounds, sync::Arc};
 
@@ -27,8 +26,8 @@ use super::{MemoryBudget, SessionSettings, Settings};
 ///
 /// This is a builder-style API, where [`join`](Self::join) finishes
 /// configuration and joins the connected peer's gossip network, returning a
-/// [`Peer`]. The newly created peer retains every setting selected
-/// in the builder.
+/// [`Peer`]. The newly created peer retains every setting selected in the
+/// builder.
 ///
 /// Any failure returns the builder itself within [`Join`]. Retry by calling
 /// `join` on the returned builder, perhaps on another connection.
@@ -98,9 +97,9 @@ impl<T: Send + Sync + 'static> PeerBuilder<T> {
         }
     }
 
-    /// Rumors uses a [`Bookmark`] to record identity and local
-    /// write progress, reclaiming old "identity space" opportunistically. This
-    /// limits the storage used by [`Version`](crate::Version)s across restarts.
+    /// Rumors uses a [`Bookmark`] to record identity and local write progress,
+    /// reclaiming old "identity space" opportunistically. This limits the
+    /// storage used by [`Version`](crate::Version)s across restarts.
     ///
     /// Bookmarks do not store the contents of messages. Their use is a
     /// (recommended!) optional optimization to prevent a space leak in the
@@ -183,8 +182,8 @@ impl<T: Send + Sync + 'static, B> PeerBuilder<T, B> {
         }
     }
 
-    /// Set the policy for when each [`Peer`] will initiate
-    /// gossip with a peer during [`Peer::gossip`](crate::Peer::gossip) or
+    /// Set the policy for when each [`Peer`] will initiate gossip with a peer
+    /// during [`Peer::gossip`](crate::Peer::gossip) or
     /// [`Peer::gossip_stream`](crate::Peer::gossip_stream).
     ///
     /// By default, gossip will initiate immediately any time the local set of
@@ -275,7 +274,8 @@ impl<T: Send + Sync + 'static, B> PeerBuilder<T, B> {
 
     /// Impose a maximum size limit on a stored [`Bookmark`].
     ///
-    /// The default is [`default::BOOKMARK_SIZE_LIMIT`](crate::default::BOOKMARK_SIZE_LIMIT).
+    /// The default is
+    /// [`default::BOOKMARK_SIZE_LIMIT`](crate::default::BOOKMARK_SIZE_LIMIT).
     ///
     /// Updates to a bookmark discard the oldest and least recently-used
     /// information once the size of the bookmark hits this capacity.
@@ -300,8 +300,7 @@ impl<T: Send + Sync + 'static, B> PeerBuilder<T, B> {
         self
     }
 
-    /// Add a wire [`Observer`] to this peer's gossip
-    /// sessions.
+    /// Add a wire [`Observer`] to this peer's gossip sessions.
     ///
     /// For every session the peer enters, each [`Observer`] is given the
     /// capability to see each directed stream's protocol messages as raw CBOR
@@ -323,8 +322,8 @@ impl<T: Send + Sync + 'static, B> PeerBuilder<T, B> {
     /// `bytes`.
     ///
     /// Adjusting this setting can subtly trade between latency, CPU
-    /// utilization, and memory. It is recommended to stick with the
-    /// default, [`default::TARGET_MESSAGE_SIZE`](crate::default::TARGET_MESSAGE_SIZE),
+    /// utilization, and memory. It is recommended to stick with the default,
+    /// [`default::TARGET_MESSAGE_SIZE`](crate::default::TARGET_MESSAGE_SIZE),
     /// unless there is a compelling reason to differ. Any value is safe: zero
     /// degrades to one message per batch, and any limit above the maximum
     /// possible ~4 GiB saturates.
@@ -409,8 +408,8 @@ impl<T: Send + Sync + 'static, B> PeerBuilder<T, B> {
     /// could trigger a stack overflow on receipt by other peers.
     ///
     /// This limit is checked by peers both prior to
-    /// [`send`](crate::Peer::send), and also during message decoding, so that
-    /// a conforming peer cannot even send a too-deep message, and a
+    /// [`send`](crate::Peer::send), and also during message decoding, so that a
+    /// conforming peer cannot even send a too-deep message, and a
     /// non-conforming peer which bypasses the internal check will succeed only
     /// at isolating itself from gossip, since everyone else will reject its bad
     /// message.
@@ -436,21 +435,23 @@ impl<T: Send + Sync + 'static, B> PeerBuilder<T, B> {
         self
     }
 
-    /// Set the budget the peer's sessions' ledgers admit work against to exactly
-    /// `bytes`, at whatever message-size target the peer runs at.
+    /// Set the budget the peer's sessions' ledgers admit work against to
+    /// exactly `bytes`, at whatever message-size target the peer runs at.
     ///
-    /// Its sessions run on that budget beside the floor allowance and the session
-    /// allowance at the peer's target.
+    /// Its sessions run on that budget beside the floor allowance and the
+    /// session allowance at the peer's target.
     ///
     /// Unlike a budget set through
-    /// [`sync_memory_budget`](Self::sync_memory_budget), which lowers
-    /// a target it cannot afford and which a session raises to the minimum for its
-    /// target ([`MIN_SYNC_MEMORY_BUDGET`](crate::testing::MIN_SYNC_MEMORY_BUDGET) at the default target), this one
-    /// sessions run on as given, at the peer's target as given. So it reaches
-    /// ledger budgets below the largest grant, zero included, where sessions
-    /// pipeline within each kind and depth's bound alone, which the budget
-    /// analyses probe. The serial configuration, one unit of each kind and
-    /// depth at a time, is [`serial_budget`](Self::serial_budget)'s.
+    /// [`sync_memory_budget`](Self::sync_memory_budget), which lowers a target
+    /// it cannot afford and which a session raises to the minimum for its
+    /// target
+    /// ([`MIN_SYNC_MEMORY_BUDGET`](crate::testing::MIN_SYNC_MEMORY_BUDGET) at
+    /// the default target), this one sessions run on as given, at the peer's
+    /// target as given. So it reaches ledger budgets below the largest grant,
+    /// zero included, where sessions pipeline within each kind and depth's
+    /// bound alone, which the budget analyses probe. The serial configuration,
+    /// one unit of each kind and depth at a time, is
+    /// [`serial_budget`](Self::serial_budget)'s.
     #[doc(hidden)]
     #[cfg(any(test, feature = "test-internals"))]
     pub fn ledger_budget(mut self, bytes: usize) -> Self {
@@ -458,14 +459,15 @@ impl<T: Send + Sync + 'static, B> PeerBuilder<T, B> {
         self
     }
 
-    /// Run the peer's sessions' ledgers in the serial configuration: a budget of zero
-    /// with every kind and depth's bound zero.
+    /// Run the peer's sessions' ledgers in the serial configuration: a budget
+    /// of zero with every kind and depth's bound zero.
     ///
-    /// Admission then grants a unit only while its kind and depth hold nothing, so
-    /// each walk has at most one unit of each kind and depth admitted at a time:
-    /// the configuration the liveness argument rests on at its most serial. A
-    /// ledger budget of zero alone ([`ledger_budget`](Self::ledger_budget)) still lets each kind and
-    /// depth hold up to its bound ([`grant_bound`](crate::testing::grant_bound)).
+    /// Admission then grants a unit only while its kind and depth hold nothing,
+    /// so each walk has at most one unit of each kind and depth admitted at a
+    /// time: the configuration the liveness argument rests on at its most
+    /// serial. A ledger budget of zero alone
+    /// ([`ledger_budget`](Self::ledger_budget)) still lets each kind and depth
+    /// hold up to its bound ([`grant_bound`](crate::testing::grant_bound)).
     #[doc(hidden)]
     #[cfg(any(test, feature = "test-internals"))]
     pub fn serial_budget(mut self) -> Self {

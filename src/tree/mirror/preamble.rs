@@ -6,9 +6,9 @@
 //! greeting, which front-loads the session parameters the protocol negotiates,
 //! inventoried where they are defined — the [`streaming`](super::streaming)
 //! module's `Greeting` message. Keeping these phases separate permits a
-//! provider to learn that its peer is joining before it atomically
-//! snapshots the tree and forks its party, and to send that peer the network's
-//! secret (the [`secret`](super::secret) item) before the greeting.
+//! provider to learn that its peer is joining before it atomically snapshots
+//! the tree and forks its party, and to send that peer the network's secret
+//! (the [`secret`](super::secret) item) before the greeting.
 //!
 //! The preamble is one self-described CBOR item, so each direction of a
 //! session's byte stream is a CBOR sequence from its very first byte —
@@ -320,9 +320,9 @@ impl Staged {
 /// session decides by before its greeting.
 ///
 /// A peer is either joining, and then has no network and no intent but to
-/// remain, or a member of a network remaining or retiring after
-/// reconciliation. One value carries each case whole, so a session never
-/// checks the joining placeholder and the intent separately.
+/// remain, or a member of a network remaining or retiring after reconciliation.
+/// One value carries each case whole, so a session never checks the joining
+/// placeholder and the intent separately.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Counterparty {
     /// A peer joining a network: a provider sends it the network's secret.

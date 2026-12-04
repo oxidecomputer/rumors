@@ -29,8 +29,7 @@ pub enum Connection<R, W, B: MaybeBookmark = NoBookmark> {
         /// The write half of the connection.
         write: W,
     },
-    /// The session failed part-way through, and cannot be safely
-    /// recovered.
+    /// The session failed part-way through, and cannot be safely recovered.
     ///
     /// Halves passed by value were dropped with the session; halves passed as
     /// `&mut` are still technically usable, but must not carry another session.

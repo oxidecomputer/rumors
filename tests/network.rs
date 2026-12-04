@@ -1,6 +1,5 @@
-//! The [`rumors::Network`] guard: combining operations must refuse
-//! peers from a different seed, even when their parties happen to look
-//! disjoint.
+//! The [`rumors::Network`] guard: combining operations must refuse peers from a
+//! different seed, even when their parties happen to look disjoint.
 //!
 //! Covers handle inheritance, join propagation, gossip, and retirement.
 

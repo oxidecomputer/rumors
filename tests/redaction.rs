@@ -148,8 +148,8 @@ enum Redacting {
     OneByOne,
     /// One `Peer::redact_all` of the whole request.
     All,
-    /// One `Peer::batch` sending a message, redacting the request, and
-    /// sending another.
+    /// One `Peer::batch` sending a message, redacting the request, and sending
+    /// another.
     Batch,
 }
 

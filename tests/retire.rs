@@ -149,8 +149,8 @@ fn retire_into_retire(a: Peer<u64>, b: Peer<u64>) -> (Outcome<u64>, Outcome<u64>
     })
 }
 
-/// Drive `retiree.retire` against a fresh `join`. Returns the retiree's
-/// outcome and the joiner's successor (as a data-plane handle).
+/// Drive `retiree.retire` against a fresh `join`. Returns the retiree's outcome
+/// and the joiner's successor (as a data-plane handle).
 fn retire_into_join(retiree: Peer<u64>) -> (Outcome<u64>, Peer<u64>) {
     block_on(async move {
         let (mut a_end, mut b_end) = rumors::testing::memory_connection(ROOMY_CAPACITY);

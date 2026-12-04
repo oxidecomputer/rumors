@@ -148,7 +148,8 @@ impl Node {
 
 /**
 
-With both server- and client-side in place, we can define the whole lifecycle of a `Node`.
+With both server- and client-side in place, we can define the whole lifecycle of
+a `Node`.
 
 */
 
@@ -249,10 +250,11 @@ impl Node {
 
 /**
 
-Fully shutting down a node, then, means triggering its [`CancellationToken`](tokio_util::sync::CancellationToken) to
-wind down all its various tasks, closing its [`TaskTracker`](tokio_util::task::TaskTracker) so we can wait for
-those tasks to drain, waiting for them, and finally attempting to retire this
-node's identity before we finish shutdown.
+Fully shutting down a node, then, means triggering its
+[`CancellationToken`](tokio_util::sync::CancellationToken) to wind down all its
+various tasks, closing its [`TaskTracker`](tokio_util::task::TaskTracker) so we
+can wait for those tasks to drain, waiting for them, and finally attempting to
+retire this node's identity before we finish shutdown.
 
 */
 

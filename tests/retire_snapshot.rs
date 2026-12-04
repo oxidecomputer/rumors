@@ -17,8 +17,8 @@
 //! Party convention: **A is the absorber** — the counterparty that survives the
 //! session and takes the retiree's party — and **B is the retiree**, running
 //! [`Peer::retire`]. The absorber's role varies by scenario: plain `gossip` in
-//! [`empty_retire`] and [`divergent_retire`], a [`Peer::join`] that
-//! inherits the identity in [`retire_into_joiner`]. The exception is
+//! [`empty_retire`] and [`divergent_retire`], a [`Peer::join`] that inherits
+//! the identity in [`retire_into_joiner`]. The exception is
 //! [`mutual_retire_declines`], where both sides retire and neither absorbs.
 //!
 //! As in `gossip_snapshot.rs` the payload is `u64`: a fixed 8 bytes, easy to
@@ -125,9 +125,8 @@ fn mutual_retire_declines() {
 /// as the trailing frame.
 ///
 /// The newcomer *becomes* the retiree's successor in the same network. The
-/// cross of the join and retire legs: one side joins, the other
-/// retires, and the identity is handed off rather than reclaimed by an
-/// established peer.
+/// cross of the join and retire legs: one side joins, the other retires, and
+/// the identity is handed off rather than reclaimed by an established peer.
 #[test]
 fn retire_into_joiner() {
     let seed = seeded();

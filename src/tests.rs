@@ -64,8 +64,8 @@ fn retire_child_into(survivor: Peer<u64>, child: Peer<u64>) -> Peer<u64> {
     })
 }
 
-/// Drive `provider.gossip` against a fresh `join`, returning the
-/// post-serve provider and the joined peer.
+/// Drive `provider.gossip` against a fresh `join`, returning the post-serve
+/// provider and the joined peer.
 fn join_from(provider: Peer<u64>) -> (Peer<u64>, Peer<u64>) {
     join_from_with(provider, Peer::builder())
 }
@@ -603,8 +603,8 @@ fn expire_at_poll(
     }
 }
 
-/// What one cancelled join left on each side, and how often each side's
-/// session suspended.
+/// What one cancelled join left on each side, and how often each side's session
+/// suspended.
 struct Cancelled {
     /// The provider's party after its session.
     provider: Party,

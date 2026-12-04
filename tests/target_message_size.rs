@@ -354,9 +354,9 @@ const OFF_DEFAULT_BUDGET: usize = 1024 * 1024;
 
 /// A configured sync memory budget never reaches the wire.
 ///
-/// A budget bounds only what its own side holds, so no peer is told it. A
-/// join newcomer is empty and asks one question, which its budget admits
-/// whatever its value. The same seeded provider serves the same corpus to a
+/// A budget bounds only what its own side holds, so no peer is told it. A join
+/// newcomer is empty and asks one question, which its budget admits whatever
+/// its value. The same seeded provider serves the same corpus to a
 /// default-budget newcomer and to one on [`OFF_DEFAULT_BUDGET`]: the two
 /// captures must be equal byte for byte. The negative control shows the
 /// comparator detects a changed session: an option that changes the session
@@ -385,9 +385,9 @@ fn sync_memory_budget_never_reaches_the_wire() {
     );
 }
 
-/// A newcomer's [`Join::target_message_size`] genuinely reaches the
-/// join greeting and binds the *provider's* encoder, which no
-/// post-join knob could show.
+/// A newcomer's [`Join::target_message_size`] genuinely reaches the join
+/// greeting and binds the *provider's* encoder, which no post-join knob could
+/// show.
 ///
 /// The same seeded provider serves the same corpus twice: to a newcomer
 /// advertising a zero target (batching forbidden: one leaf per supply frame)
@@ -416,9 +416,9 @@ fn join_advertisement_binds_the_provider() {
     );
 }
 
-/// A budget above [`rumors::testing::MIN_SYNC_MEMORY_BUDGET`] that affords a target
-/// above the default but far from the wire's cap, so a session on it lowers the
-/// largest target.
+/// A budget above [`rumors::testing::MIN_SYNC_MEMORY_BUDGET`] that affords a
+/// target above the default but far from the wire's cap, so a session on it
+/// lowers the largest target.
 const AFFORDING_BUDGET: usize = 64 * 1024 * 1024;
 
 /// A newcomer's greeting advertises its target lowered to what its memory

@@ -800,12 +800,12 @@ impl Node {
     /// The digest is computed lazily on first call and memoized, so the first
     /// read of a freshly-built subtree is `O(nodes)` — one preimage and one
     /// SHA-256 pass per node — and every read thereafter is an `O(1)` field
-    /// load. The convention (see [`Hash::leaf`] and [`Hash::branch`]): a
-    /// single preimage commits the node's kind, the
-    /// height of its top, its compressed prefix in path order, and, for a
-    /// branch, its children as ascending `radix ‖ hash` records. Digest
-    /// agreement between differently-built trees rests on the tree's canonical
-    /// shape; see [`Hash::branch`]'s canonicity section.
+    /// load. The convention (see [`Hash::leaf`] and [`Hash::branch`]): a single
+    /// preimage commits the node's kind, the height of its top, its compressed
+    /// prefix in path order, and, for a branch, its children as ascending
+    /// `radix ‖ hash` records. Digest agreement between differently-built trees
+    /// rests on the tree's canonical shape; see [`Hash::branch`]'s canonicity
+    /// section.
     pub fn hash(&self) -> Hash {
         *self.inner.hash.get_or_init(|| self.shape().hash())
     }

@@ -833,8 +833,8 @@ struct PairPlan {
 
 impl PairPlan {
     /// Build the pair in the network `network` names: side `'A'` creates the
-    /// network and sends the shared history, side `'B'` joins it by join,
-    /// and then each side diverges.
+    /// network and sends the shared history, side `'B'` joins it by join, and
+    /// then each side diverges.
     fn build(&self, network: NetworkSeed) -> (Peer<Bytes>, Peer<Bytes>) {
         let payload = Bytes::from(vec![0; self.payload_len]);
         let a = network
@@ -987,8 +987,8 @@ fn placed_path(value: u64, depth: usize) -> [u8; 32] {
 }
 
 /// Build a placed pair: side `A` creates the network and sends the shared
-/// messages, side `B` joins it by join, `A` sends the exclusive message,
-/// and, if `a_initiates`, `B` sends the ballast.
+/// messages, side `B` joins it by join, `A` sends the exclusive message, and,
+/// if `a_initiates`, `B` sends the ballast.
 ///
 /// Inside a placement ([`with_leaf_paths`]), every leaf takes the path
 /// [`placed_path`] gives its message.

@@ -152,7 +152,8 @@ pub struct Table {
 Before moving on, we should take a second and consider what this domain model is
 giving us. At first blush, it might seem like we're essentially replicating
 information which [`rumors`] must already be storing -- couldn't we just
-directly query [`rumors`]'s state, rather than building this separate model on top?
+directly query [`rumors`]'s state, rather than building this separate model on
+top?
 
 For this simple application, it might be possible to do this. But the general
 principle to keep in mind here is that [`rumors`] can be used to distribute

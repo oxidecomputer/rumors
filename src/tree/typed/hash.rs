@@ -24,9 +24,9 @@ pub(crate) const PATH_LEN: usize = 32;
 ///
 /// Digests are unkeyed: a subtree's digest depends only on the paths of the
 /// leaves beneath it, not on the key that placed them, so the same leaves
-/// digest alike whichever network placed them, and anyone can compute a
-/// digest. Leaf paths, unlike digests, are keyed by the network's secret
-/// ([`PathKey`]); [`NetworkSecret`](crate::network::NetworkSecret) says why.
+/// digest alike whichever network placed them, and anyone can compute a digest.
+/// Leaf paths, unlike digests, are keyed by the network's secret ([`PathKey`]);
+/// [`NetworkSecret`](crate::network::NetworkSecret) says why.
 #[derive(Copy, Clone, Eq, PartialEq, Ord, PartialOrd, Hash, Default)]
 #[repr(transparent)]
 pub struct Hash([u8; MERKLE_HASH_LEN]);

@@ -48,9 +48,8 @@ use crate::table::{Table, Update};
 /**
 
 A `Replica`, then, is our next layer of abstraction, wrapping a `Table` in a
-[`watch::Sender`], and pairing it with an
-already-established [`Peer`] we'll use for gossip, as well as a
-[`CancellationToken`] we'll use to wait for shutdown.
+[`watch::Sender`], and pairing it with an already-established [`Peer`] we'll use
+for gossip, as well as a [`CancellationToken`] we'll use to wait for shutdown.
 
 It's worth noting that, because [`rumors`] is a sans-IO library, nothing here is
 specific to a particular transport yet. In fact, we can build the majority of
@@ -155,8 +154,8 @@ interesting happens! So let's fix that.
 When we send a batch of `&[Update]` into a `Replica`, we want a few things to be
 true:
 
-1. The batch of updates is applied atomically, so that no peer (including
-   our own) can observe only some of them.
+1. The batch of updates is applied atomically, so that no peer (including our
+   own) can observe only some of them.
 
 2. We don't return success until we've observed that the updates have been
    applied to our application state, so that a client of our key-value store

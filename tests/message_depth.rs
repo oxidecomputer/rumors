@@ -1,12 +1,12 @@
 //! The payload admission contract, exercised peer-to-peer.
 //!
-//! Send-side admission ([`Peer::send`]) runs the exact decode every
-//! receiver's wire ingress runs — same payload type, same limit, same engine —
-//! and requires the decoded value to equal the value sent, so a payload
-//! admitted anywhere is transferable everywhere and reads back everywhere as
-//! what its author meant. The boundary pins here send payloads at exactly the
-//! default depth limit through real gossip sessions (the container spine and
-//! the recommended versioning-`enum` shape, whose decode recursion is
+//! Send-side admission ([`Peer::send`]) runs the exact decode every receiver's
+//! wire ingress runs — same payload type, same limit, same engine — and
+//! requires the decoded value to equal the value sent, so a payload admitted
+//! anywhere is transferable everywhere and reads back everywhere as what its
+//! author meant. The boundary pins here send payloads at exactly the default
+//! depth limit through real gossip sessions (the container spine and the
+//! recommended versioning-`enum` shape, whose decode recursion is
 //! type-dependent), reject one step past the limit at its author, reject a
 //! lossy value (`Some(None)`) at its author, and carry deep content across a
 //! fleet whose limit was raised in concert; the last pin holds that the sender
@@ -22,9 +22,8 @@ use rumors_testkit::common::property::{LOCAL_DIVISOR, SESSION_DIVISOR};
 use rumors_testkit::common::seed::network_seed;
 use rumors_testkit::divided_proptest;
 
-/// Pure CBOR array nesting from a type meeting every message type
-/// requirement: each layer serializes as a one-element array, the innermost
-/// empty.
+/// Pure CBOR array nesting from a type meeting every message type requirement:
+/// each layer serializes as a one-element array, the innermost empty.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 struct Arr(Vec<Arr>);
 

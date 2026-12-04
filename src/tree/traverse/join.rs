@@ -10,9 +10,9 @@
 //! - Differing nodes merge their sorted child lists and recurse. Reassembly
 //!   through [`Node::branch`] compresses singleton branches again.
 //!
-//! Equality checks shared ownership first, then Merkle hashes
-//! ([`Node::same`]). A divergent branch visits at most 256
-//! children; equal subtrees need no descent.
+//! Equality checks shared ownership first, then Merkle hashes ([`Node::same`]).
+//! A divergent branch visits at most 256 children; equal subtrees need no
+//! descent.
 
 use itertools::{EitherOrBoth, Itertools};
 

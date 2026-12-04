@@ -1,6 +1,6 @@
 //! Session ingress checks: invalid completion markers are protocol violations,
-//! premature closes are transport failures, and joiners must have
-//! no causal history.
+//! premature closes are transport failures, and joiners must have no causal
+//! history.
 //!
 //! A rejection leaves the connection at an unknown position. Existing-replica
 //! completion failures happen after commit; join constructs no peer.
@@ -134,13 +134,13 @@ fn redacted_history_root(network: NetworkSeed, events: u64) -> tree::Root {
     donor.replica.inner.borrow().tree.clone().root
 }
 
-/// Drive one session as a joiner whose greeting version comes from
-/// `root` instead of a newborn's empty version.
+/// Drive one session as a joiner whose greeting version comes from `root`
+/// instead of a newborn's empty version.
 ///
-/// This is the join's wire flow with the one deviation under test:
-/// the preamble declares [`Network::JOINING`] while the greeting declares
-/// `root`'s causal frontier. Returns the donated party and the reconciled tree
-/// if the counterparty serves the session to completion.
+/// This is the join's wire flow with the one deviation under test: the preamble
+/// declares [`Network::JOINING`] while the greeting declares `root`'s causal
+/// frontier. Returns the donated party and the reconciled tree if the
+/// counterparty serves the session to completion.
 async fn claim_join_with_root(
     end: &mut MemoryEnd,
     root: tree::Root,

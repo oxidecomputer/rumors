@@ -54,8 +54,8 @@ pub(crate) enum MemoryBudget {
     /// what it affords, and raise it to the minimum for the clamped target.
     Requested(usize),
     /// A ledger budget the test path sets
-    /// ([`ledger_budget`](crate::PeerBuilder::ledger_budget)): sessions run on the
-    /// memory budget that leaves their ledgers exactly this, at whatever
+    /// ([`ledger_budget`](crate::PeerBuilder::ledger_budget)): sessions run on
+    /// the memory budget that leaves their ledgers exactly this, at whatever
     /// target, below the minimum included.
     #[cfg(any(test, feature = "test-internals"))]
     Ledger(usize),
@@ -145,9 +145,11 @@ pub(crate) struct SessionLimits {
 /// limits from the pair its peer stored ([`limits`](Self::limits)).
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct SessionSizing {
-    /// The memory budget selected by [`PeerBuilder::sync_memory_budget`], as given.
+    /// The memory budget selected by [`PeerBuilder::sync_memory_budget`], as
+    /// given.
     pub(crate) sync_memory_budget: MemoryBudget,
-    /// The supply-run byte budget selected by [`PeerBuilder::target_message_size`], as given.
+    /// The supply-run byte budget selected by
+    /// [`PeerBuilder::target_message_size`], as given.
     pub(crate) run_budget: RunBudget,
     /// The write batch range selected by [`PeerBuilder::write_batch_range`].
     pub(crate) write_batch: WriteBatch,
@@ -185,8 +187,8 @@ impl SessionSizing {
     }
 }
 
-/// The settings a peer's sessions run under, which a [`PeerBuilder`]
-/// selects and the peer it joins inherits whole.
+/// The settings a peer's sessions run under, which a [`PeerBuilder`] selects
+/// and the peer it joins inherits whole.
 ///
 /// The message nesting limit is not among them: a peer holds it inside its
 /// payload codec, which only a peer's construction can build, while a builder
@@ -255,13 +257,13 @@ use reunion::Reunion;
 /// A handle for [`send`](Peer::send)ing and [`redact`](Peer::redact)ing
 /// messages, and [`gossip`](Peer::gossip)ing the results with peers.
 ///
-/// [`Peer`] is [`Clone`]: any number of tasks may interact
-/// with clones concurrently. All synchronization is internal and automatic:
-/// anything one [`Peer`] learns, all clones of it do.
+/// [`Peer`] is [`Clone`]: any number of tasks may interact with clones
+/// concurrently. All synchronization is internal and automatic: anything one
+/// [`Peer`] learns, all clones of it do.
 ///
 /// Create a new gossip network with [`Peer::seed`](Self::seed), or join an
-/// established peer's network with [`Peer::join`](Self::join) ---
-/// both result in a [`Peer`].
+/// established peer's network with [`Peer::join`](Self::join) --- both result
+/// in a [`Peer`].
 ///
 /// [`Peer::retire`](Self::retire) waits until every other handle to that
 /// replica has been dropped or is also retiring. This API design ensures that
@@ -345,19 +347,19 @@ use reunion::Reunion;
 ///
 /// Absent any true consensus on who should create the gossip network, another
 /// reasonable approach to bootstrapping a [`Network`] is for *every* [`Peer`]
-/// to initially call [`Peer::seed`] and attempt to
-/// [`gossip`](Peer::gossip) with all others. Initially, peers will
-/// each report [`Mismatch::Network`](crate::error::Mismatch::Network); whenever
-/// a peer observes such an error, it can use a deterministic metric to decide
-/// whether it or its peer should dominate.
+/// to initially call [`Peer::seed`] and attempt to [`gossip`](Peer::gossip)
+/// with all others. Initially, peers will each report
+/// [`Mismatch::Network`](crate::error::Mismatch::Network); whenever a peer
+/// observes such an error, it can use a deterministic metric to decide whether
+/// it or its peer should dominate.
 ///
 /// A reasonable such metric is provided by metrics provided in the error
 /// itself: compare its local
 /// [`min_events`](crate::error::NetworkPrecedence::min_events) against the
-/// remote one. Let
-/// the greater count win, with ties broken by comparing the two [`Network`]
-/// identifiers. The winner then stays in its network, and the loser drops its
-/// [`Peer`] and attempts to re-[`join`](Peer::join) from the winning peer.
+/// remote one. Let the greater count win, with ties broken by comparing the two
+/// [`Network`] identifiers. The winner then stays in its network, and the loser
+/// drops its [`Peer`] and attempts to re-[`join`](Peer::join) from the winning
+/// peer.
 ///
 /// If peers are reasonably well-connected as the network gets started, this
 /// protocol quickly reaches a stable steady state, which is henceforth
@@ -369,9 +371,9 @@ use reunion::Reunion;
 /// losing peer has *zero* local events. This alternative convergence rule will
 /// result in a gossip network fragmented into "largest coherent partitions".
 /// Which version of this rule to pick (or whether some other convergence
-/// mechanism is desirable) is a decision `rumors` doesn't try to make for
-/// you --- your own application and its constraints should dictate the
-/// trade-offs here.
+/// mechanism is desirable) is a decision `rumors` doesn't try to make for you
+/// --- your own application and its constraints should dictate the trade-offs
+/// here.
 pub struct Peer<T: Send + Sync + 'static, B: MaybeBookmark = NoBookmark> {
     /// A peer view sharing this replica's state and configuration.
     ///
@@ -409,8 +411,8 @@ pub struct Replica<T: Send + Sync + 'static, B: MaybeBookmark = NoBookmark> {
     /// The payload codec built at construction: the typed ingress every gossip
     /// session's supplied leaf records decode through.
     ///
-    /// Carries the [`message_depth_limit`](PeerBuilder::message_depth_limit) beside
-    /// the codec's fn pointers (see [`PayloadCodec`]).
+    /// Carries the [`message_depth_limit`](PeerBuilder::message_depth_limit)
+    /// beside the codec's fn pointers (see [`PayloadCodec`]).
     pub(crate) codec: PayloadCodec,
 }
 
@@ -418,8 +420,9 @@ pub struct Replica<T: Send + Sync + 'static, B: MaybeBookmark = NoBookmark> {
 ///
 /// These are queryable via [`Peer::settings`].
 ///
-/// Non-inspectable gossip policies set via [`gossip_when`](PeerBuilder::gossip_when)
-/// and [`gossip_until`](PeerBuilder::gossip_until), and
+/// Non-inspectable gossip policies set via
+/// [`gossip_when`](PeerBuilder::gossip_when) and
+/// [`gossip_until`](PeerBuilder::gossip_until), and
 /// [`gossip_timeout`](PeerBuilder::gossip_timeout) are not represented here.
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -429,19 +432,19 @@ pub struct Settings {
     pub sync_memory_budget: usize,
     /// The configured [`PeerBuilder::target_message_size`].
     pub target_message_size: usize,
-    /// The configured [`PeerBuilder::write_batch_range`], normalized to a pair of
-    /// non-crossed bounds.
+    /// The configured [`PeerBuilder::write_batch_range`], normalized to a pair
+    /// of non-crossed bounds.
     pub write_batch_range: (Bound<usize>, Bound<usize>),
-    /// The configured [`PeerBuilder::message_depth_limit`], required to match between
-    /// any two peers which gossip.
+    /// The configured [`PeerBuilder::message_depth_limit`], required to match
+    /// between any two peers which gossip.
     pub message_depth_limit: u64,
 }
 
 /// Compute the settings a [`Peer`] or a [`PeerBuilder`] reports.
 impl Settings {
     /// The effective settings for `sizing` and `message_depth_limit`: the
-    /// memory budget raised to the minimum its target needs, and the target
-    /// as the budget clamps it.
+    /// memory budget raised to the minimum its target needs, and the target as
+    /// the budget clamps it.
     pub(crate) fn effective(sizing: SessionSizing, message_depth_limit: MessageDepthLimit) -> Self {
         let limits = sizing.limits();
         Self {
@@ -459,8 +462,7 @@ impl Settings {
 pub(crate) struct Inner<T: Send + Sync + 'static> {
     /// Identity used to stamp local events.
     pub(crate) party: Party,
-    /// Forks reserved for donations to joining counterparties, not yet
-    /// sent.
+    /// Forks reserved for donations to joining counterparties, not yet sent.
     ///
     /// Bookmark reclamation pauses for safety while any of these are
     /// outstanding.
@@ -543,8 +545,8 @@ impl<T: Send + Sync + 'static> Inner<T> {
         });
     }
 
-    /// Split off a fork to donate to a joining counterparty; reclamation
-    /// pauses until the returned reservation drops, or until reunion forgets it
+    /// Split off a fork to donate to a joining counterparty; reclamation pauses
+    /// until the returned reservation drops, or until reunion forgets it
     /// ([`Reservations::release_abandoned`]).
     fn reserve(&mut self) -> (Party, Reservation) {
         (self.party.fork(), self.reservations.reserve())
@@ -745,8 +747,8 @@ impl<T: Serialize + DeserializeOwned + Eq + Send + Sync + 'static> Replica<T, No
     }
 }
 
-/// Share peer internals when cloning a [`Peer`] handle, and repair what
-/// leaked sessions left behind when reclaiming the peer.
+/// Share peer internals when cloning a [`Peer`] handle, and repair what leaked
+/// sessions left behind when reclaiming the peer.
 impl<T: Send + Sync + 'static, B: MaybeBookmark> Replica<T, B> {
     /// Share this peer's replica, configuration, and bookmark with a new
     /// handle.
@@ -782,9 +784,11 @@ impl<T: Send + Sync + 'static, B: MaybeBookmark> Peer<T, B> {
     /// Return the local settings used to configure gossip sessions.
     ///
     /// This excludes the gossip initiation and termination policies defined by
-    /// [`gossip_when`](crate::PeerBuilder::gossip_when) [`gossip_until`](crate::PeerBuilder::gossip_until),
-    /// and [`gossip_timeout`](crate::PeerBuilder::gossip_timeout), which are specified as
-    /// async closures and therefore cannot be meaningfully inspected.
+    /// [`gossip_when`](crate::PeerBuilder::gossip_when)
+    /// [`gossip_until`](crate::PeerBuilder::gossip_until), and
+    /// [`gossip_timeout`](crate::PeerBuilder::gossip_timeout), which are
+    /// specified as async closures and therefore cannot be meaningfully
+    /// inspected.
     pub fn settings(&self) -> Settings {
         self.replica.settings()
     }
@@ -807,8 +811,7 @@ impl<T: Send + Sync + 'static, B: MaybeBookmark> Replica<T, B> {
         self.keys.network()
     }
 
-    /// Return the local settings used to configure the underlying
-    /// [`Peer`].
+    /// Return the local settings used to configure the underlying [`Peer`].
     pub(crate) fn settings(&self) -> Settings {
         Settings::effective(self.settings.sizing, self.codec.limit())
     }

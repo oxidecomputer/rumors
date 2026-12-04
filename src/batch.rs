@@ -8,8 +8,8 @@ use crate::{Inner, Version};
 
 /// Sent and redacted messages queued up for one atomic commit.
 ///
-/// [`Peer::batch`](crate::Peer::batch) takes a closure and provides it with
-/// a [`Batch`] to manipulate using [`send`](Self::send) and
+/// [`Peer::batch`](crate::Peer::batch) takes a closure and provides it with a
+/// [`Batch`] to manipulate using [`send`](Self::send) and
 /// [`redact`](Self::redact). If the closure returns `Ok`, all queued changes
 /// are committed atomically; if it returns `Err` or panics, nothing is
 /// committed.
@@ -49,12 +49,11 @@ impl<'a, T: Send + Sync + 'static> Batch<'a, T> {
     /// Queue a message for this batch.
     ///
     /// The message is validated immediately, following the rules of
-    /// [`Peer::send`](crate::Peer::send). A rejected message is not queued
-    /// for the batch.
+    /// [`Peer::send`](crate::Peer::send). A rejected message is not queued for
+    /// the batch.
     ///
-    /// If you propagate the potential
-    /// [`EncodeError`] out of the closure, this will
-    /// cancel the whole batch; handling it in place allows you to continue
+    /// If you propagate the potential [`EncodeError`] out of the closure, this
+    /// will cancel the whole batch; handling it in place allows you to continue
     /// onwards within the same batch.
     ///
     /// [`Committed::sent`] counts the number of successful sent messages in the

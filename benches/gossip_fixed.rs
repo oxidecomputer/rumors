@@ -3,11 +3,11 @@
 
 //! Fixed-size over-the-wire gossip sweeps.
 //!
-//! Every fixture starts with a total of `N = 10_000` possible
-//! actions and varies only where the work lands: shared pre-fork insertions,
-//! post-fork divergent insertions, or post-fork redactions. Each benchmark
-//! drives [`Peer::gossip`] over one persistent in-memory connection, so the
-//! timed body pays for the gossip session rather than transport allocation.
+//! Every fixture starts with a total of `N = 10_000` possible actions and
+//! varies only where the work lands: shared pre-fork insertions, post-fork
+//! divergent insertions, or post-fork redactions. Each benchmark drives
+//! [`Peer::gossip`] over one persistent in-memory connection, so the timed body
+//! pays for the gossip session rather than transport allocation.
 //!
 //! The fixed-size groups measure the wire protocol on the same fixtures. Their
 //! series retain the `V2` label used by existing Criterion baselines:

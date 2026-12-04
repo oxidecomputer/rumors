@@ -20,10 +20,10 @@
 //!   emissions.
 //!
 //! The ordinary plans finish each session before taking another step. The
-//! `concurrent` suite holds donation forks in flight while generated
-//! operations advance the fleet, then completes or cancels the joins and
-//! tests recovery. The storage-window suite separately controls pauses inside
-//! individual stores.
+//! `concurrent` suite holds donation forks in flight while generated operations
+//! advance the fleet, then completes or cancels the joins and tests recovery.
+//! The storage-window suite separately controls pauses inside individual
+//! stores.
 //!
 //! All sessions use the closed-world poller, so a stalled in-memory exchange
 //! fails locally. Plans fix message IDs, network IDs, faults, and operation
@@ -63,8 +63,8 @@ type Msg = u64;
 /// The network seed of the deterministic scenarios: the seed of their
 /// [`World`]'s network RNG.
 ///
-/// Each network a world seeds draws its secret from that stream,
-/// and with it its [`Network`] identifier; the identifiers decide the
+/// Each network a world seeds draws its secret from that stream, and with it
+/// its [`Network`] identifier; the identifiers decide the
 /// `(min_ticks, network)` tie-break between fresh peers. A scenario pins one
 /// path through those tie-breaks, so its seed stays fixed; the properties draw
 /// theirs. The stream is ChaCha, whose output for a seed is fixed across
@@ -409,8 +409,8 @@ impl World {
         peer
     }
 
-    /// Build `n` nodes, each seeding its own network, with identifiers
-    /// from `network_seed`'s stream.
+    /// Build `n` nodes, each seeding its own network, with identifiers from
+    /// `network_seed`'s stream.
     fn seed(
         n: usize,
         read_faults: Vec<Vec<bool>>,
@@ -742,10 +742,10 @@ impl World {
 
     /// Secure what is now known to the network, then discard the rest.
     ///
-    /// `who`'s in-memory state is about to vanish (a crash or a rejoin),
-    /// so any emission that was neither persisted nor seen by another peer is
-    /// lost — never known to the network, and so no later reuse of its version
-    /// is a recycle.
+    /// `who`'s in-memory state is about to vanish (a crash or a rejoin), so any
+    /// emission that was neither persisted nor seen by another peer is lost —
+    /// never known to the network, and so no later reuse of its version is a
+    /// recycle.
     fn secure_and_lose(&mut self, who: usize) {
         self.secure(who);
         self.nodes[who].pending.clear();
@@ -763,9 +763,9 @@ impl World {
     /// `fault_a`/`fault_b`.
     ///
     /// A cross-network pair surfaces [`Mismatch::Network`] on at least one
-    /// side; the loser of the `(min_ticks, network)` tie-break rejoins
-    /// into the winner. Any other error is a disruption, admitted only when the
-    /// step scheduled a fault or met a mismatch; a step that cannot fail must
+    /// side; the loser of the `(min_ticks, network)` tie-break rejoins into the
+    /// winner. Any other error is a disruption, admitted only when the step
+    /// scheduled a fault or met a mismatch; a step that cannot fail must
     /// succeed on both sides, and a session both sides complete loses no
     /// unredacted message.
     fn gossip(&mut self, a: usize, b: usize, fault_a: FaultPlan, fault_b: FaultPlan) {
@@ -868,8 +868,8 @@ impl World {
         Some((peer.snapshot().latest().min_ticks(), peer.network()))
     }
 
-    /// (Re)create `who` as a fresh replica in `server`'s network by
-    /// joining from it over a clean wire.
+    /// (Re)create `who` as a fresh replica in `server`'s network by joining
+    /// from it over a clean wire.
     ///
     /// Reuses `who`'s durable store (so it reclaims any of its own identity the
     /// pulled frontier now dominates) and its still- active fault schedule.
@@ -1723,8 +1723,8 @@ fn retire_into_rebooted_absorber_absorbs_cleanly() {
     });
 }
 
-/// Join a fresh peer with bookmark `bm` from `server` over a clean
-/// in-memory end, returning the joined peer's [`Peer`]. Diagnostic helper.
+/// Join a fresh peer with bookmark `bm` from `server` over a clean in-memory
+/// end, returning the joined peer's [`Peer`]. Diagnostic helper.
 async fn join_from_async(
     server: &Peer<Msg, FlakyInMemoryBookmark>,
     bm: FlakyInMemoryBookmark,

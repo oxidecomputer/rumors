@@ -176,8 +176,8 @@ impl<T: Send + Sync + 'static, B: MaybeBookmark> Peer<T, B> {
         self.replica.causal_messages_since(since)
     }
 
-    /// Iterate through a stream of notifications *that* this [`Peer`]
-    /// changed, without observing what changed.
+    /// Iterate through a stream of notifications *that* this [`Peer`] changed,
+    /// without observing what changed.
     ///
     /// The result is a coalescing stream that yields `()` immediately on first
     /// poll, then again every time the set of messages changes.

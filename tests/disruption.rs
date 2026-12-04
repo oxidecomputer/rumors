@@ -1,9 +1,9 @@
 //! Party linearity and disjointness under arbitrary disruption.
 //!
 //! One simulation (`common::sim`): a fleet of peers on one multi-thread
-//! runtime, every gossip session, join, send, and redact spawned at once,
-//! over in-memory wires that may be severed at arbitrary byte offsets. The
-//! global properties are stated on each test below. Task interleavings are
+//! runtime, every gossip session, join, send, and redact spawned at once, over
+//! in-memory wires that may be severed at arbitrary byte offsets. The global
+//! properties are stated on each test below. Task interleavings are
 //! nondeterministic, so a counterexample may not replay byte-for-byte; the
 //! invariants quantify over *all* interleavings, so any failure is a genuine
 //! one.

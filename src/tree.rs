@@ -29,10 +29,10 @@
 //!
 //! Single-child spines are path-compressed away, and each node's hash is a
 //! single preimage committing its height, compressed prefix and children
-//! together (see [`Hash::branch`](typed::Hash::branch)). Hash agreement
-//! across peers therefore rests on the tree's *canonical shape*: equal content
-//! yields equal compression, by the same ≥ 2-children maximal-compression
-//! invariant enforced by the node constructors.
+//! together (see [`Hash::branch`](typed::Hash::branch)). Hash agreement across
+//! peers therefore rests on the tree's *canonical shape*: equal content yields
+//! equal compression, by the same ≥ 2-children maximal-compression invariant
+//! enforced by the node constructors.
 //!
 //! # Memos and sharing
 //!
@@ -117,8 +117,8 @@ pub struct Root {
 }
 
 /// The empty root: the empty [`Version`] over no nodes. The state a mirror
-/// exchange starts from when the local side holds nothing yet: a joining
-/// peer mirrors the provider's tree into it.
+/// exchange starts from when the local side holds nothing yet: a joining peer
+/// mirrors the provider's tree into it.
 impl Default for Root {
     fn default() -> Self {
         Root {
@@ -148,8 +148,8 @@ impl Root {
 
 /// Compare two roots as [`same`](Root::same) does.
 ///
-/// Test-only: production code compares roots through [`Root::same`] or
-/// through their trees, which also compare networks.
+/// Test-only: production code compares roots through [`Root::same`] or through
+/// their trees, which also compare networks.
 #[cfg(test)]
 impl PartialEq for Root {
     fn eq(&self, other: &Self) -> bool {

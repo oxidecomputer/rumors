@@ -4,11 +4,11 @@
 //! In-memory benchmarks for the public single-set surface.
 //!
 //! These cover the operations that mutate or read a set of messages entirely in
-//! memory: everything except [`gossip`](rumors::Peer::gossip), which
-//! serializes onto the wire (see `gossip_grid.rs` and `gossip_fixed.rs`). The
-//! message payload is `()`, whose encoding is one CBOR null byte, so each
-//! measurement reflects the tree / clock / hashing work rather than the cost of
-//! serializing a payload.
+//! memory: everything except [`gossip`](rumors::Peer::gossip), which serializes
+//! onto the wire (see `gossip_grid.rs` and `gossip_fixed.rs`). The message
+//! payload is `()`, whose encoding is one CBOR null byte, so each measurement
+//! reflects the tree / clock / hashing work rather than the cost of serializing
+//! a payload.
 //!
 //! Although [`rumors::Peer`] also drives asynchronous synchronization, every
 //! operation measured here completes synchronously and needs no runtime.
@@ -297,8 +297,8 @@ fn bench_causal_delta(c: &mut Criterion) {
 
 /// `get`: a point lookup by version — one `O(depth)` descent, never a scan.
 ///
-/// Lookups go through [`snapshot`](Peer::snapshot), so the timed body pays
-/// for acquiring the root handle plus the descent: the whole per-call cost of a
+/// Lookups go through [`snapshot`](Peer::snapshot), so the timed body pays for
+/// acquiring the root handle plus the descent: the whole per-call cost of a
 /// point read through the public API.
 fn bench_get(c: &mut Criterion) {
     let mut group = c.benchmark_group("get");

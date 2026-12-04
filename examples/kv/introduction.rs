@@ -2,8 +2,8 @@ pub use crate as prev;
 /**
 
 In this tutorial, we will start from scratch and build up a complete running
-application: a replicated key-value store using `rumors` to synchronize
-state between its nodes.
+application: a replicated key-value store using `rumors` to synchronize state
+between its nodes.
 
 **We will do this in exactly <!-- line count --> lines of code.** Despite this
 brevity, our application will feature:
@@ -35,12 +35,11 @@ Let's take a peek at what we'll be building...
 
 First, we'll start two different KV store nodes.
 
-Each node needs to bind two ports: its *HTTP* port, for the API we'll
-interact with, and its *gossip* port, for the `rumors` protocol between
-nodes. We'll use ports in the 800x range for HTTP, and ports in the 900x
-range for gossip, so that our two nodes will be *reachable by us* at
-`localhost:8000` and `:8001`, but will *reach each other* at
-`localhost:9000` and `:9001`, respectively.
+Each node needs to bind two ports: its *HTTP* port, for the API we'll interact
+with, and its *gossip* port, for the `rumors` protocol between nodes. We'll use
+ports in the 800x range for HTTP, and ports in the 900x range for gossip, so
+that our two nodes will be *reachable by us* at `localhost:8000` and `:8001`,
+but will *reach each other* at `localhost:9000` and `:9001`, respectively.
 
 Let's set them up!
 
@@ -58,16 +57,16 @@ INFO kv: listening gossip=0.0.0.0:9001 http=127.0.0.1:8001
 ```
 
 Notice that when not otherwise specified, HTTP binds to `127.0.0.1`, so it's
-only reachable locally, but gossip binds to `0.0.0.0`. You may also notice
-that the first node created a file `credentials.pem` when we started it. If
-you copy `credentials.pem` to a second machine (or a third...), it will
-authenticate that machine so that it can join the same gossip network. We'll
-see how this works later on --- for now, let's keep playing on one machine.
+only reachable locally, but gossip binds to `0.0.0.0`. You may also notice that
+the first node created a file `credentials.pem` when we started it. If you copy
+`credentials.pem` to a second machine (or a third...), it will authenticate that
+machine so that it can join the same gossip network. We'll see how this works
+later on --- for now, let's keep playing on one machine.
 
 ## Using the replicated KV store
 
-Then in a third terminal, we'll interact with the replicated store, and see
-how it works.
+Then in a third terminal, we'll interact with the replicated store, and see how
+it works.
 
 We write `"greeting" = "hello"` to the first node...
 

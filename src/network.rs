@@ -64,9 +64,9 @@ const NETWORK_ID_LABEL: &[u8] = b"rumors network id";
 /// The globally unique identifier shared by every [`Peer`](crate::Peer)
 /// descending from the same [`seed`](crate::Peer::seed).
 ///
-/// When two [`Peer`](crate::Peer)s [`gossip`](crate::Peer::gossip), they
-/// must descend from the same [`seed`](crate::Peer::seed) by a transitive chain
-/// of [`joining`](crate::Peer::join)s. This is required to ensure that
+/// When two [`Peer`](crate::Peer)s [`gossip`](crate::Peer::gossip), they must
+/// descend from the same [`seed`](crate::Peer::seed) by a transitive chain of
+/// [`joining`](crate::Peer::join)s. This is required to ensure that
 /// [`Version`](crate::Version)s for messages across an entire network are
 /// causally comparable in a meaningful way.
 ///
@@ -102,17 +102,17 @@ impl<'de> Deserialize<'de> for Network {
 }
 
 impl Network {
-    /// The all-zero placeholder a joining peer sends in the handshake: it
-    /// has no set of messages yet, hence no real network.
+    /// The all-zero placeholder a joining peer sends in the handshake: it has
+    /// no set of messages yet, hence no real network.
     ///
     /// It is the one value no network's identifier takes
     /// ([`NetworkSecret::from_rng`] redraws a secret that would derive it), so
-    /// it unambiguously means "I am joining" on the wire and suppresses
-    /// the network-match check.
+    /// it unambiguously means "I am joining" on the wire and suppresses the
+    /// network-match check.
     pub(crate) const JOINING: Network = Network([0u8; NETWORK_BYTES]);
 
-    /// Whether this is the [`JOINING`](Self::JOINING) placeholder rather
-    /// than a real network's identifier.
+    /// Whether this is the [`JOINING`](Self::JOINING) placeholder rather than a
+    /// real network's identifier.
     pub(crate) fn is_joining(self) -> bool {
         self == Network::JOINING
     }
@@ -192,8 +192,8 @@ impl NetworkSecret {
     pub(crate) const FIXTURE: NetworkSecret = NetworkSecret([0x5e; NETWORK_BYTES]);
 
     /// Draws a fresh random secret from `rng`, which must be a cryptographic
-    /// generator: the secret keys every leaf path, so a
-    /// predictable one re-enables the offline search that keying rules out.
+    /// generator: the secret keys every leaf path, so a predictable one
+    /// re-enables the offline search that keying rules out.
     ///
     /// A secret whose identifier would be the joining placeholder
     /// ([`Network::JOINING`]) is drawn again, since its network would be
@@ -224,8 +224,8 @@ impl NetworkSecret {
         &self.0
     }
 
-    /// Reconstructs a secret from 16 bytes received in a join's secret
-    /// item or written by a test.
+    /// Reconstructs a secret from 16 bytes received in a join's secret item or
+    /// written by a test.
     pub(crate) fn from_bytes(bytes: [u8; NETWORK_BYTES]) -> Self {
         NetworkSecret(bytes)
     }
@@ -249,13 +249,13 @@ impl fmt::Debug for NetworkSecret {
 /// extract step turns the secret into one pseudorandom key, and the expand step
 /// derives each value from that key under its own info label:
 ///
-/// | Value                                | Info label               | Bytes |
-/// |--------------------------------------|--------------------------|-------|
-/// | the leaf-path key ([`PathKey`])      | `"rumors path key"`      | 32    |
-/// | the network identifier ([`Network`]) | `"rumors network id"`    | 16    |
+/// | Value                                | Info label            | Bytes |
+/// |--------------------------------------|-----------------------|-------|
+/// | the leaf-path key ([`PathKey`])      | `"rumors path key"`   | 32    |
+/// | the network identifier ([`Network`]) | `"rumors network id"` | 16    |
 ///
-/// The path key is one SHA-256 output, the shortest key RFC 2104 recommends
-/// for HMAC-SHA-256.
+/// The path key is one SHA-256 output, the shortest key RFC 2104 recommends for
+/// HMAC-SHA-256.
 ///
 /// The extract step takes no salt, which RFC 5869 defines as a salt of 32 zero
 /// bytes. A salt strengthens extraction from input that is not uniformly random
@@ -338,11 +338,11 @@ impl fmt::Debug for NetworkKeys {
 /// This is HKDF-SHA-256's pseudorandom key, from which [`expand`](Self::expand)
 /// derives each value under its label.
 ///
-/// The pseudorandom key is a function of the secret, so [`extract`](Self::extract)
-/// clears the key's bytes once it has keyed the schedule's HMAC, and the HMAC
-/// state is cleared when the schedule drops, through the `zeroize` support of
-/// the `hmac` and `sha2` crates, as the same best-effort hygiene as
-/// [`NetworkSecret`]'s own.
+/// The pseudorandom key is a function of the secret, so
+/// [`extract`](Self::extract) clears the key's bytes once it has keyed the
+/// schedule's HMAC, and the HMAC state is cleared when the schedule drops,
+/// through the `zeroize` support of the `hmac` and `sha2` crates, as the same
+/// best-effort hygiene as [`NetworkSecret`]'s own.
 struct KeySchedule(Hkdf<Sha256>);
 
 impl KeySchedule {

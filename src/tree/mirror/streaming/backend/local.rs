@@ -66,8 +66,8 @@ impl ErasedNode for typed::ErasedView {
         self.span()
     }
 
-    /// Read the subtree digest at `at`: a whole node's memo,
-    /// computed on first read, or a peeled view's, computed on each read.
+    /// Read the subtree digest at `at`: a whole node's memo, computed on first
+    /// read, or a peeled view's, computed on each read.
     ///
     /// For the session-budget meter, computing it is hashing's own work
     /// ([`Holding::Hashing`]), whichever place's code read it.

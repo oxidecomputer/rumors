@@ -86,10 +86,10 @@
 //! A question about a node exists in two cases. In a *dispute*, both sides hold
 //! the node, with different digests. A node's digest is a function of the leaf
 //! paths beneath it, so digests differ exactly when some leaf beneath the node
-//! is exclusive (barring a digest collision). In a
-//! *request*, the replier lacks a node the asker listed, and asks for the whole
-//! node with an empty listing. A child that the replier holds and the asker did
-//! not list is supplied outright, and a supply asks nothing.
+//! is exclusive (barring a digest collision). In a *request*, the replier lacks
+//! a node the asker listed, and asks for the whole node with an empty listing.
+//! A child that the replier holds and the asker did not list is supplied
+//! outright, and a supply asks nothing.
 //!
 //! Follow one exclusive leaf with parting depth `d`. Both sides hold its
 //! ancestors at depths `0..d`, and each of those ancestors has the leaf beneath

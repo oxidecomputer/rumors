@@ -947,8 +947,8 @@ pub struct WriteBatch {
 
 impl WriteBatch {
     /// The write batch `range` describes, as
-    /// [`PeerBuilder::write_batch_range`](crate::PeerBuilder::write_batch_range) documents
-    /// the conversion.
+    /// [`PeerBuilder::write_batch_range`](crate::PeerBuilder::write_batch_range)
+    /// documents the conversion.
     ///
     /// Each bound converts to an inclusive size: an excluded start `s` to
     /// `s + 1` (saturating), an excluded end `e` to `e - 1` (and an excluded

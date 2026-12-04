@@ -12,8 +12,8 @@
 //! session shape through the window that hides nothing.
 //!
 //! The fixtures make the version frames non-trivial on purpose — several
-//! disjoint originators plus join→retire cycles, self-checked to exceed
-//! the window [`GREETING_FLOOR`]-fold — and every cell asserts liveness and
+//! disjoint originators plus join→retire cycles, self-checked to exceed the
+//! window [`GREETING_FLOOR`]-fold — and every cell asserts liveness and
 //! convergence only, never greeting-frame contents.
 //!
 //! The watchdog is [`block_on`]'s quiescence detector: the sessions are
@@ -43,8 +43,8 @@ const MIN_CAPACITY: usize = 1;
 /// own events.
 ///
 /// They stay live through seasoning, so their regions' uneven tick counts keep
-/// the version's event tree branchy (a fully rejoined, uniformly ticked
-/// network would normalize back to a one-or-two-byte version).
+/// the version's event tree branchy (a fully rejoined, uniformly ticked network
+/// would normalize back to a one-or-two-byte version).
 const ORIGINATORS: u64 = 6;
 
 /// Base message count per originator; originator `i` commits `(i + 1)` times
@@ -306,13 +306,13 @@ async fn retire_session(network: NetworkSeed) {
     assert_connection_drained(r_end, p_end);
 }
 
-/// Mutual join: both sides are identity-less newcomers, so the session
-/// bails with `None` on both ends.
+/// Mutual join: both sides are identity-less newcomers, so the session bails
+/// with `None` on both ends.
 ///
 /// The bail lands only after it is certified through a symmetric greeting
 /// exchange whose fixed-width frames overflow the one-byte window many times
-/// over. No seasoning is possible here: a joining peer holds no identity
-/// to widen, so the fixed frames are the whole hazard.
+/// over. No seasoning is possible here: a joining peer holds no identity to
+/// widen, so the fixed frames are the whole hazard.
 async fn mutual_join_session() {
     let (mut a_end, mut b_end) = rumors::testing::memory_connection(MIN_CAPACITY);
     let (a_out, b_out) = tokio::join!(
@@ -330,8 +330,8 @@ async fn mutual_join_session() {
     assert_connection_drained(a_end, b_end);
 }
 
-/// Retire into a joiner: a seasoned retiree hands its whole tree and then
-/// its whole party to an identity-less newcomer.
+/// Retire into a joiner: a seasoned retiree hands its whole tree and then its
+/// whole party to an identity-less newcomer.
 ///
 /// This is the maximally asymmetric greetings of join plus the trailing
 /// donation of retire, all through the minimal connection.

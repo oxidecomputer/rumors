@@ -61,8 +61,8 @@ fn retire_future_fits_budget() {
     );
 }
 
-/// `Join::join` runs the same mirror descent from an empty tree; its
-/// erasure is `join_reconcile`'s boxed future, the same discipline as
+/// `Join::join` runs the same mirror descent from an empty tree; its erasure is
+/// `join_reconcile`'s boxed future, the same discipline as
 /// `Reconciliation::reconcile`.
 #[test]
 fn join_future_fits_budget() {

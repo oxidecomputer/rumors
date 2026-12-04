@@ -1,5 +1,4 @@
-//! Join transfers content and identity, and returns usable state on
-//! failure.
+//! Join transfers content and identity, and returns usable state on failure.
 
 use rumors_testkit::common;
 use rumors_testkit::common::wire::ROOMY_CAPACITY;
@@ -192,8 +191,7 @@ divided_proptest! {
     }
 }
 
-/// Two joiners return their builders without stalling or leaving unread
-/// bytes.
+/// Two joiners return their builders without stalling or leaving unread bytes.
 #[test]
 fn both_joining_return_their_builders() {
     let (a_out, b_out) = block_on(async {

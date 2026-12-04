@@ -6,8 +6,8 @@
 //! exactly one embedded item. Every byte at each level must belong to a
 //! complete CBOR item.
 //!
-//! Generated gossip, join, and retirement sessions supply the captures.
-//! This complements wire snapshots: even an accepted snapshot change must still
+//! Generated gossip, join, and retirement sessions supply the captures. This
+//! complements wire snapshots: even an accepted snapshot change must still
 //! produce bytes that a CBOR library can read without the Rumors codec.
 
 use rumors_testkit::common;

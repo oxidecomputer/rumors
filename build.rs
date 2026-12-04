@@ -1,17 +1,17 @@
-//! Renders the kv example as the tutorial, its prose and code fragments,
-//! when the `tutorial` feature is on; `build/tutorial.rs` explains how.
+//! Renders the kv example as the tutorial, its prose and code fragments, when
+//! the `tutorial` feature is on; `build/tutorial.rs` explains how.
 
 #[cfg(feature = "tutorial")]
 #[path = "build/tutorial.rs"]
 mod tutorial;
 
-/// The path below `$OUT_DIR` of the one-file program's count of non-blank
-/// lines outside its tests, which `src/tutorial.rs` includes at a cut.
+/// The path below `$OUT_DIR` of the one-file program's count of non-blank lines
+/// outside its tests, which `src/tutorial.rs` includes at a cut.
 #[cfg(feature = "tutorial")]
 const LINE_COUNT_PATH: &str = "tutorial/line-count.txt";
 
-/// The path below `$OUT_DIR` of the example's imports, which
-/// `src/tutorial.rs` includes so that the tutorial's intra-doc links resolve.
+/// The path below `$OUT_DIR` of the example's imports, which `src/tutorial.rs`
+/// includes so that the tutorial's intra-doc links resolve.
 #[cfg(feature = "tutorial")]
 const IMPORTS_PATH: &str = "tutorial/imports.rs";
 
@@ -29,8 +29,8 @@ fn main() {
 ///
 /// It checks that the example's modules link their neighbors, writes the
 /// rendered tutorial's pieces, the program's line count, and the program's
-/// imports for the tutorial module, replacing any earlier ones, and checks
-/// that `src/tutorial.rs` includes every piece in order.
+/// imports for the tutorial module, replacing any earlier ones, and checks that
+/// `src/tutorial.rs` includes every piece in order.
 #[cfg(feature = "tutorial")]
 fn generate() -> Result<(), String> {
     use std::env;

@@ -8,8 +8,8 @@ use super::hash::{PATH_LEN, PathKey};
 use super::height::{Height, Root, S};
 use crate::Version;
 
-/// The remaining suffix of a leaf address, with `H` bytes remaining to
-/// traverse until the leaf.
+/// The remaining suffix of a leaf address, with `H` bytes remaining to traverse
+/// until the leaf.
 ///
 /// Equality and ordering compare only the remaining bytes.
 #[repr(transparent)]

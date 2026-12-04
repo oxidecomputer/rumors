@@ -13,9 +13,9 @@
 //! an unintended wire change visible without prescribing an internal poll
 //! schedule.
 //!
-//! Every cell builds a fresh network. A join changes the parties that
-//! stamp later messages, so reusing a corpus would change their versions and
-//! paths. A `Peer` clone shares the same replica and cannot serve as a copy.
+//! Every cell builds a fresh network. A join changes the parties that stamp
+//! later messages, so reusing a corpus would change their versions and paths. A
+//! `Peer` clone shares the same replica and cannot serve as a copy.
 
 use rumors_testkit::common;
 

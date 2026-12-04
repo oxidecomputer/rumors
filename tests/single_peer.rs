@@ -374,9 +374,9 @@ divided_proptest! {
     }
 }
 
-/// Pure CBOR array nesting from a type meeting every message type
-/// requirement: each layer is a one-element array, the innermost empty.
-/// `nested(n)` is `n` layers deep.
+/// Pure CBOR array nesting from a type meeting every message type requirement:
+/// each layer is a one-element array, the innermost empty. `nested(n)` is `n`
+/// layers deep.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 struct Arr(Vec<Arr>);
 

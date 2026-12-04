@@ -10,9 +10,8 @@
 //! hashes it in one shot; the alternative feeds the hasher one `update` per
 //! field. This bench measures exactly that comparison over the current preimage
 //! layout, across fan-outs from the smallest representable branch to the
-//! saturated 256, so the claim at `Hash::branch` stays
-//! re-measurable: run `just bench branch_hash` and compare the `contiguous` and
-//! `streamed` curves.
+//! saturated 256, so the claim at `Hash::branch` stays re-measurable: run
+//! `just bench branch_hash` and compare the `contiguous` and `streamed` curves.
 //!
 //! The contiguous series calls the production implementation through its
 //! test-only entry point. The streamed alternative spells out the same input,

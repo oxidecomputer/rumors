@@ -26,11 +26,11 @@ for the reader:
 
 - What about adding rate-limiting for the HTTP API? Pagination?
 
-- Could values be given a TTL, and how would that be enforced consistently, given
-  that there might be disagreement about wall-clock time between nodes?
+- Could values be given a TTL, and how would that be enforced consistently,
+  given that there might be disagreement about wall-clock time between nodes?
 
-- Can we change the underlying model from a simple key-value store to some
-  other data structure?
+- Can we change the underlying model from a simple key-value store to some other
+  data structure?
 
 If you are experimenting with this example and find that [`rumors`] makes it
 *hard* to implement any of these, or any other application-level functionality

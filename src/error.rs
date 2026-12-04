@@ -9,8 +9,8 @@
 //!   application, join the intended network, or align configuration.
 //! - [`Bookmark`](Error::Bookmark): repair or replace the underlying bookmark
 //!   storage.
-//! - [`Timeout`](Error::Timeout): the caller-specified gossip
-//!   timeout expired. Reconnect to the peer, adjusting the deadline if needed.
+//! - [`Timeout`](Error::Timeout): the caller-specified gossip timeout expired.
+//!   Reconnect to the peer, adjusting the deadline if needed.
 //! - [`Protocol`](Error::Protocol): [please report a bug in this
 //!   crate](https://github.com/oxidecomputer/rumors/issues/new) by providing
 //!   the error's context and diagnostic source.
@@ -46,8 +46,7 @@ pub use session::{
 pub enum Mismatch {
     /// The remote peer uses an incompatible wire protocol.
     ///
-    /// Deploy compatible
-    /// `rumors` versions at both ends.
+    /// Deploy compatible `rumors` versions at both ends.
     #[error(
         "peer speaks rumors protocol version {remote_version}, while this build speaks {local_protocol:?}"
     )]
@@ -62,9 +61,8 @@ pub enum Mismatch {
     /// The remote peer belongs to a different gossip network.
     ///
     /// Optionally, use the [`NetworkMismatch`]'s event bounds to apply the
-    /// dominance rule described
-    /// by [`Peer`](crate::Peer)'s "Bootstrapping a network without consensus"
-    /// section.
+    /// dominance rule described by [`Peer`](crate::Peer)'s "Bootstrapping a
+    /// network without consensus" section.
     #[error(
         "peer belongs to network {:?}, ours is {:?}",
         .0.remote.network,
@@ -75,7 +73,8 @@ pub enum Mismatch {
     /// The peers have different configured message depth limits, and are thus
     /// incompatible.
     ///
-    /// Align [`PeerBuilder::message_depth_limit`](crate::PeerBuilder::message_depth_limit)
+    /// Align
+    /// [`PeerBuilder::message_depth_limit`](crate::PeerBuilder::message_depth_limit)
     /// across all peers in the gossip network, then reconnect.
     #[error("peer's message depth limit ({remote} steps) differs from ours ({local} steps)")]
     #[non_exhaustive]

@@ -253,8 +253,8 @@ divided_proptest! {
     }
 }
 
-/// Join a fresh peer with bookmark `bm` from `server` over a clean
-/// in-memory connection, returning the joined peer's [`Peer`].
+/// Join a fresh peer with bookmark `bm` from `server` over a clean in-memory
+/// connection, returning the joined peer's [`Peer`].
 async fn join_from(
     server: &Peer<Msg, GatedBookmark>,
     bm: GatedBookmark,

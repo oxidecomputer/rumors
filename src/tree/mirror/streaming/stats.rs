@@ -36,8 +36,8 @@ pub struct SessionStats {
     /// This can serve as a proxy for how much work was required to isolate
     /// divergences, separately from the work involved in transferring messages
     /// held by only one peer. Naturally, an already-converged session and a
-    /// joining session both will report zero, since neither requires this
-    /// kind of work.
+    /// joining session both will report zero, since neither requires this kind
+    /// of work.
     pub disputed_scopes: u64,
     /// New messages learned from the peer.
     ///
@@ -85,7 +85,8 @@ pub struct SessionStats {
     /// [`target_message_size`](crate::PeerBuilder::target_message_size).
     pub frames_received: u64,
     /// Number of times this peer applied internal backpressure until its
-    /// [memory budget](crate::PeerBuilder::sync_memory_budget) had room to continue.
+    /// [memory budget](crate::PeerBuilder::sync_memory_budget) had room to
+    /// continue.
     ///
     /// This measure shows whether (and to what extent) the configured budget
     /// limited pipelining during the gossip session. At zero, the session kept
@@ -98,9 +99,9 @@ pub struct SessionStats {
     /// higher memory budget. The speed of a session slowly decreases as the
     /// budget constricts it, so a session with a medium number of scattered
     /// waits can "bury" the latency in the rest of its work. However, if you
-    /// see slower synchronization than you hope for, a large number of budget waits
-    /// can indicate that your configured memory budget is imposing excessive
-    /// latency.
+    /// see slower synchronization than you hope for, a large number of budget
+    /// waits can indicate that your configured memory budget is imposing
+    /// excessive latency.
     pub budget_waits: u64,
 }
 

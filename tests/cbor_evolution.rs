@@ -63,8 +63,8 @@ enum EventV2 {
 }
 
 /// Send `payload` from the first `Peer<A>` of the network `network` names and
-/// receive it on a joined `Peer<B>` over an in-memory connection: the
-/// crate's whole encode/decode path, across two payload *types*.
+/// receive it on a joined `Peer<B>` over an in-memory connection: the crate's
+/// whole encode/decode path, across two payload *types*.
 async fn exchanged<A, B>(network: NetworkSeed, payload: A) -> B
 where
     A: Serialize + DeserializeOwned + Eq + Send + Sync + 'static,

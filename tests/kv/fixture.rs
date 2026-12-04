@@ -1,5 +1,5 @@
-//! Nodes of the kv example run as processes, driven over HTTP, and the
-//! waiting, relaying, and bookmark probing the scenarios need.
+//! Nodes of the kv example run as processes, driven over HTTP, and the waiting,
+//! relaying, and bookmark probing the scenarios need.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Display;
@@ -29,8 +29,7 @@ pub const DEADLINE: Duration = Duration::from_secs(30);
 /// How often [`eventually`] looks again.
 const POLL: Duration = Duration::from_millis(50);
 
-/// The name of the example's credentials file inside its credentials
-/// directory.
+/// The name of the example's credentials file inside its credentials directory.
 pub const CREDENTIALS_FILE: &str = "credentials.pem";
 
 /// The target and message of the event a node logs when it creates the
@@ -40,8 +39,8 @@ pub const CREATED_CREDENTIALS: &str = "kv::tls: created";
 /// The content type of the example's form-encoded writes.
 pub const FORM: &str = "application/x-www-form-urlencoded";
 
-/// Poll `probe` until it returns `Ok`, failing the test with its last `Err`,
-/// a description of the state it saw, once [`DEADLINE`] passes.
+/// Poll `probe` until it returns `Ok`, failing the test with its last `Err`, a
+/// description of the state it saw, once [`DEADLINE`] passes.
 pub fn eventually<T>(mut probe: impl FnMut() -> Result<T, String>) -> T {
     let deadline = Instant::now() + DEADLINE;
     loop {
@@ -245,8 +244,8 @@ impl Launch {
 
 /// A running node of the kv example.
 ///
-/// Dropping it kills the process, so no test leaves one behind, and prints
-/// its log when the test is failing.
+/// Dropping it kills the process, so no test leaves one behind, and prints its
+/// log when the test is failing.
 pub struct Node {
     /// The node's name in diagnostics.
     name: String,
@@ -254,8 +253,7 @@ pub struct Node {
     child: Child,
     /// Every line the process has written to stderr so far.
     log: Arc<Mutex<Vec<String>>>,
-    /// The thread collecting the log, until the process exits and it is
-    /// joined.
+    /// The thread collecting the log, until the process exits and it is joined.
     reader: Option<JoinHandle<()>>,
     /// The gossip and HTTP addresses, once the node has logged them.
     addresses: Option<(SocketAddr, SocketAddr)>,
@@ -276,8 +274,8 @@ impl Node {
             .1
     }
 
-    /// Wait until the node logs its `listening` event, and record the
-    /// addresses it names.
+    /// Wait until the node logs its `listening` event, and record the addresses
+    /// it names.
     pub fn wait_listening(&mut self) {
         let addresses = eventually(|| {
             if let Some(addresses) = self.log_lines().iter().find_map(|line| listening(line)) {
@@ -410,8 +408,8 @@ impl Node {
         format!("http://{}{path}", self.http())
     }
 
-    /// The status and body of `response`, failing the test if the request
-    /// got none.
+    /// The status and body of `response`, failing the test if the request got
+    /// none.
     fn respond(
         &self,
         response: Result<ureq::http::Response<ureq::Body>, ureq::Error>,
@@ -442,8 +440,8 @@ impl Drop for Node {
     }
 }
 
-/// The gossip and HTTP addresses a node's `listening` event names, if `line`
-/// is that event.
+/// The gossip and HTTP addresses a node's `listening` event names, if `line` is
+/// that event.
 fn listening(line: &str) -> Option<(SocketAddr, SocketAddr)> {
     let fields = event(line, "listening")?;
     Some((
@@ -467,10 +465,10 @@ fn field<'a>(fields: &'a str, name: &str) -> Option<&'a str> {
 /// A loopback listener that leaves connections waiting in its backlog until
 /// [`Relay::forward`] splices them through to a node.
 ///
-/// A node told to dial the relay connects at once, and its TLS handshake
-/// waits for an answer until the test forwards: so the test decides when the
-/// node first meets its peer, though the peer's address did not exist when
-/// the node started.
+/// A node told to dial the relay connects at once, and its TLS handshake waits
+/// for an answer until the test forwards: so the test decides when the node
+/// first meets its peer, though the peer's address did not exist when the node
+/// started.
 pub struct Relay {
     /// The listener, not yet accepting.
     listener: TcpListener,
@@ -491,8 +489,8 @@ impl Relay {
             .expect("a bound listener has an address")
     }
 
-    /// Accept every connection from now on, waiting ones first, and splice
-    /// each to `target`.
+    /// Accept every connection from now on, waiting ones first, and splice each
+    /// to `target`.
     pub fn forward(self, target: SocketAddr) {
         thread::spawn(move || {
             for inbound in self.listener.incoming() {
@@ -522,13 +520,12 @@ fn splice(one: TcpStream, other: TcpStream) {
     pipe(other_again, one_again);
 }
 
-/// The bookmark slots present in `dir`, and which of them a live process
-/// holds.
+/// The bookmark slots present in `dir`, and which of them a live process holds.
 ///
-/// The test process opens each slot itself: a slot's lock is per open file,
-/// so this process contends for it like any node, and a slot it can open is
-/// one no node holds. Call this only while no node is starting, since a node
-/// claiming a slot this process holds for the moment moves on to the next.
+/// The test process opens each slot itself: a slot's lock is per open file, so
+/// this process contends for it like any node, and a slot it can open is one no
+/// node holds. Call this only while no node is starting, since a node claiming
+/// a slot this process holds for the moment moves on to the next.
 pub fn slots(dir: &Path) -> (BTreeSet<u32>, BTreeSet<u32>) {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .build()

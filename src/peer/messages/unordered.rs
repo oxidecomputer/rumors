@@ -18,8 +18,7 @@ use super::channel::Channel;
 /// [`CausalMessages`](super::CausalMessages) if you want causal iteration
 /// order.
 ///
-/// Holding this stream open does not prevent
-/// [`retire`](crate::Peer::retire).
+/// Holding this stream open does not prevent [`retire`](crate::Peer::retire).
 pub struct UnorderedMessages<T: Send + Sync + 'static> {
     /// The shared replica receiver and its current wait state.
     channel: Channel<T>,

@@ -1,5 +1,4 @@
-//! Pairwise gossip semantics for `Peer::gossip_once`, the wire merge
-//! primitive.
+//! Pairwise gossip semantics for `Peer::gossip_once`, the wire merge primitive.
 //!
 //! With the shared-state set of messages, wire gossip *is* the merge: there is
 //! no in-process `join`. These properties pin the algebraic laws of one
@@ -12,10 +11,10 @@
 //! where the assertion is "nothing changed at all".
 //!
 //! Every peer in a test is a genuine, party-disjoint fork, created by
-//! [`join_fork`], of the first peer of one network, which the test creates
-//! from a drawn network seed. They share a [`Network`](rumors::Network) but
-//! tick disjoint parties, so their concurrent inserts stay incomparable and
-//! gossip between them never fails.
+//! [`join_fork`], of the first peer of one network, which the test creates from
+//! a drawn network seed. They share a [`Network`](rumors::Network) but tick
+//! disjoint parties, so their concurrent inserts stay incomparable and gossip
+//! between them never fails.
 
 use rumors_testkit::common;
 

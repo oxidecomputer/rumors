@@ -788,8 +788,8 @@ fn describe_decode_kind(out: &mut String, kind: &DecodeErrorKind) {
     }
 }
 
-/// Render `error`'s source chain, asserting that no error's display repeats
-/// its source's: a reporter that walks the chain prints each cause once.
+/// Render `error`'s source chain, asserting that no error's display repeats its
+/// source's: a reporter that walks the chain prints each cause once.
 fn record_sources(out: &mut String, error: &(dyn Error + 'static)) {
     let mut depth = 0;
     let mut outer = error;

@@ -172,9 +172,8 @@ fn mismatched_downcast_panics() {
     let _ = m.arc::<String>();
 }
 
-/// Pure CBOR array nesting from a type meeting every message type
-/// requirement: each layer serializes as a one-element array, the innermost
-/// empty.
+/// Pure CBOR array nesting from a type meeting every message type requirement:
+/// each layer serializes as a one-element array, the innermost empty.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct Arr(Vec<Arr>);
 

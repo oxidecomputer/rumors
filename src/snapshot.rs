@@ -9,9 +9,9 @@ pub use crate::tree::Iter;
 /// An atomic point-in-time view of the content in a set of
 /// [`Peer`](crate::Peer).
 ///
-/// Taking one via [`Peer::snapshot`](crate::Peer::snapshot) is cheap: it
-/// shares structure rather than copying, and can be kept alive independently of
-/// its underlying [`Peer`](crate::Peer).
+/// Taking one via [`Peer::snapshot`](crate::Peer::snapshot) is cheap: it shares
+/// structure rather than copying, and can be kept alive independently of its
+/// underlying [`Peer`](crate::Peer).
 pub struct Snapshot<T: Send + Sync + 'static> {
     /// The immutable live set and causal frontier, with its network's keys.
     tree: Tree<T>,

@@ -1,7 +1,7 @@
 //! Membership churn under the oracle-checked sequential engine.
 //!
-//! Mid-schedule joins and retirements interleave with inserts, redactions,
-//! and gossip, every run checked against the spec-shaped oracle and the global
+//! Mid-schedule joins and retirements interleave with inserts, redactions, and
+//! gossip, every run checked against the spec-shaped oracle and the global
 //! party invariants.
 //!
 //! The engine runs one session at a time over clean wires, so every retirement

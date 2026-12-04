@@ -104,8 +104,8 @@ async fn join_from(server: &Peer<u64, StallingBookmark>) -> Peer<u64> {
 /// Retire every handle of `live`'s generation over a dead connection, with
 /// `handles` ordinary handles dropped first and `retirers` handles retiring.
 ///
-/// Each retirement must fail before the point of no return and return a
-/// handle to the same identity.
+/// Each retirement must fail before the point of no return and return a handle
+/// to the same identity.
 async fn reclaim<B: rumors::MaybeBookmark>(
     live: Peer<u64, B>,
     handles: usize,

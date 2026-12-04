@@ -969,9 +969,9 @@ proptest! {
     }
 }
 
-/// A side holding no network secret, a joiner meeting another
-/// joiner, rejects any supplied leaf as `UnkeyedSupply` before placing
-/// it, while the same supply decodes under a key.
+/// A side holding no network secret, a joiner meeting another joiner, rejects
+/// any supplied leaf as `UnkeyedSupply` before placing it, while the same
+/// supply decodes under a key.
 #[test]
 fn a_supply_without_a_key_is_rejected() {
     let leaf = LeafCase::new(0, 0);

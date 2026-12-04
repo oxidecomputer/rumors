@@ -19,10 +19,10 @@
 //!   durably before it can leave the process, because the recipient will own it
 //!   from the moment it may have arrived.
 //! - **No reclaiming while a fork is reserved.** A fork of the live party which
-//!   is speculatively reserved to donate to a joining counterparty may
-//!   still exist inside another older recorded identity; reclaiming that
-//!   identity would revive the forked identity locally while the newcomer is
-//!   about to receive it.
+//!   is speculatively reserved to donate to a joining counterparty may still
+//!   exist inside another older recorded identity; reclaiming that identity
+//!   would revive the forked identity locally while the newcomer is about to
+//!   receive it.
 //!
 //! The first two rules are structural: the only ways to change the record each
 //! return a future which, when awaited, makes the change durable, and the
@@ -52,18 +52,17 @@ pub use error::FormatError;
 pub use file::{FileBookmark, RunBlocking, TokioBlocking};
 pub use format::BOOKMARK_FORMAT_VERSION;
 
-/// Persistent bookkeeping to limit the growth of message
-/// [`Version`]s.
+/// Persistent bookkeeping to limit the growth of message [`Version`]s.
 ///
-/// Every [`Peer`](crate::Peer) created by [`joining`](crate::Peer::join) another
-/// obtains a unique donated fragment of the other peer's "identity space",
-/// which it then can use to stamp its own messages with [`Version`]s. When that
-/// peer finally [`retire`](crate::Peer::retire)s into another peer, this unique
-/// identity is *recycled* into the receiving peer, to be reused. If, on the
-/// other hand, a peer fails to retire before dropping out of the gossip
-/// network, its fragment of identity space is lost and not safely recoverable.
-/// Every time such irreversible fragmentation occurs, it increases the required
-/// storage for subsequent causal [`Version`]s in the future.
+/// Every [`Peer`](crate::Peer) created by [`joining`](crate::Peer::join)
+/// another obtains a unique donated fragment of the other peer's "identity
+/// space", which it then can use to stamp its own messages with [`Version`]s.
+/// When that peer finally [`retire`](crate::Peer::retire)s into another peer,
+/// this unique identity is *recycled* into the receiving peer, to be reused.
+/// If, on the other hand, a peer fails to retire before dropping out of the
+/// gossip network, its fragment of identity space is lost and not safely
+/// recoverable. Every time such irreversible fragmentation occurs, it increases
+/// the required storage for subsequent causal [`Version`]s in the future.
 ///
 /// If you can guarantee that peers will always [`retire`](crate::Peer::retire)
 /// at the end of their lifecycle, or you do not care about this kind of
@@ -250,13 +249,12 @@ pub trait MaybeBookmark: sealed::Sealed + Sized {
     #[doc(hidden)]
     type Storage: Bookmark;
 
-    /// The payload of [`Join::Unbookmarked`](crate::Join::Unbookmarked) for
-    /// a bookmark of this type.
+    /// The payload of [`Join::Unbookmarked`](crate::Join::Unbookmarked) for a
+    /// bookmark of this type.
     type Unbookmarked<T: Send + Sync + 'static>: std::fmt::Debug;
 
-    /// The payload of
-    /// [`Join::BookmarkFailed`](crate::Join::BookmarkFailed) for this
-    /// choice.
+    /// The payload of [`Join::BookmarkFailed`](crate::Join::BookmarkFailed) for
+    /// this choice.
     type BookmarkFailed: std::fmt::Debug;
 
     /// The payload of [`Error::Bookmark`](crate::Error::Bookmark) for this

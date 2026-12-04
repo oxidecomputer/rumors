@@ -70,8 +70,8 @@ impl Bookmark for Storage {
     }
 }
 
-/// Retry failed and mutually joining sessions, then join the network
-/// `network` founds and gossip.
+/// Retry failed and mutually joining sessions, then join the network `network`
+/// founds and gossip.
 fn retry_then_join<B: MaybeBookmark>(
     network: NetworkSeed,
     mut joining: PeerBuilder<u64, B>,

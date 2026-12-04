@@ -20,9 +20,9 @@ async fn listen(addr: SocketAddr) -> Result<(SocketAddr, TcpListener)> {
 
 /**
 
-And, if you've made it this far, here we have it: a *proper* `main()`
-function, which --- if you've been following along this whole time --- you
-can paste over that stub `main() {}` at the bottom of your `main.rs`.
+And, if you've made it this far, here we have it: a *proper* `main()` function,
+which --- if you've been following along this whole time --- you can paste over
+that stub `main() {}` at the bottom of your `main.rs`.
 
 */
 use std::error::Error;

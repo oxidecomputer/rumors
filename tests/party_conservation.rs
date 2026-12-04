@@ -3,10 +3,10 @@
 //!
 //! Motivation: an identity-touching change can pass every functional test while
 //! regressing the party *size/shape* algebra — speculative pre-forks, for
-//! example, fragment a join provider's id tree into non-contiguous shards
-//! under contention. These tests pin the conservation algebra and that shape
-//! bound on mainline, so such a change fails the gate instead of relying on a
-//! reviewer to spot the hazard.
+//! example, fragment a join provider's id tree into non-contiguous shards under
+//! contention. These tests pin the conservation algebra and that shape bound on
+//! mainline, so such a change fails the gate instead of relying on a reviewer
+//! to spot the hazard.
 //!
 //! Four invariant families, each observed through the accounting-only alias
 //! (`Peer::dangerously_alias_party`; aliases here are compared and folded,
@@ -20,10 +20,10 @@
 //!    is moved and split, never created or destroyed; because each step is one
 //!    clean session driven to completion, nothing is in flight between steps,
 //!    and the fold covering the whole interval proves it.
-//! 3. **Donated exactly once**: a join moves one fork (the newcomer's
-//!    party rejoins the provider's remainder to exactly the provider's
-//!    pre-session party), and a retirement moves one whole party (the
-//!    absorber's post-party is exactly the join of the two pre-parties).
+//! 3. **Donated exactly once**: a join moves one fork (the newcomer's party
+//!    rejoins the provider's remainder to exactly the provider's pre-session
+//!    party), and a retirement moves one whole party (the absorber's post-party
+//!    is exactly the join of the two pre-parties).
 //! 4. **The fragmentation bound**: join-then-retire cycles return the
 //!    provider's party bit-for-bit to its baseline — sequential and interleaved
 //!    alike — so the ITC id tree's encoded size is bounded independent of
@@ -141,8 +141,8 @@ enum Op {
     Send { peer: usize, value: u64 },
     /// Plain gossip between two distinct live peers: no identity moves.
     Gossip { a: usize, off: usize },
-    /// A brand-new peer joins off a live provider, which donates a fork of
-    /// its party; the newcomer joins the fleet.
+    /// A brand-new peer joins off a live provider, which donates a fork of its
+    /// party; the newcomer joins the fleet.
     Join { provider: usize },
     /// A live peer retires into another (distinct) live peer, donating its
     /// whole party; the retiree leaves the fleet.

@@ -506,8 +506,8 @@ First, we define a helper function `remote_spoke` which peeks the read-end of
 the connection to the peer and resolves when there are bytes available, or when
 the connection is closed. We then use this to select on several possibilities:
 
-1. If the replica was already available, or becomes available because another task
-   joined a different peer, then we immediately yield that replica.
+1. If the replica was already available, or becomes available because another
+   task joined a different peer, then we immediately yield that replica.
 
 2. If the remote side began to gossip with us, then we join its gossip network
    and return the resultant replica.

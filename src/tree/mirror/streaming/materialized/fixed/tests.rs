@@ -17,9 +17,9 @@ const FLOOR: usize = floor_allowance::<<Local as Backend>::Erased, <Local as Bac
 /// The in-memory backend's largest grant.
 const LARGEST: usize = largest_grant::<<Local as Backend>::Erased, <Local as Backend>::Error>();
 
-/// The fixed allowance on the in-memory backend is the "about 7.5 MiB" the memory
-/// budget's documentation sets aside out of every budget, on the 64-bit targets
-/// the documentation's figures are measured on.
+/// The fixed allowance on the in-memory backend is the "about 7.5 MiB" the
+/// memory budget's documentation sets aside out of every budget, on the 64-bit
+/// targets the documentation's figures are measured on.
 #[cfg(target_pointer_width = "64")]
 #[test]
 fn the_fixed_allowance_is_the_documented_figure() {

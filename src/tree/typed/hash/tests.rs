@@ -214,8 +214,8 @@ fn saturated_fan_count_uses_the_high_byte() {
     assert_eq!(Hash::branch(32, &[], children), Hash::of(&expected));
 }
 
-/// A digest is the SHA-256 digest of its input, at full width: the two
-/// FIPS 180-4 example vectors, the empty message and `"abc"`, hash to their
+/// A digest is the SHA-256 digest of its input, at full width: the two FIPS
+/// 180-4 example vectors, the empty message and `"abc"`, hash to their
 /// published digests.
 #[test]
 fn a_digest_is_the_sha256_of_its_input() {

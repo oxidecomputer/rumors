@@ -98,8 +98,8 @@ pub struct Greeting {
     /// pace.
     pub target_message_size: u64,
     /// The sender's configured message nesting-depth limit
-    /// ([`PeerBuilder::message_depth_limit`](crate::PeerBuilder::message_depth_limit)), in
-    /// decode recursion steps.
+    /// ([`PeerBuilder::message_depth_limit`](crate::PeerBuilder::message_depth_limit)),
+    /// in decode recursion steps.
     ///
     /// A session proceeds only if the two exchanged values are equal: the limit
     /// is a property of the shared set (every replica must be able to hold and

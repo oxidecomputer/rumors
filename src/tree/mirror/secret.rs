@@ -10,22 +10,16 @@
 //!
 //! # What protects the secret
 //!
-//! The item carries the secret's bytes as they are, so the secret is exactly
-//! as confidential as the transport that carries the session: whoever can read
-//! the session's bytes can read the secret, just as they can read every message
-//! the provider supplies in the same session.
+//! The secret is exactly as confidential as the transport that carries the
+//! session: whoever can read the session's bytes can read the secret, just as
+//! they can read every message the provider supplies in the same session.
 //!
-//! Subtree digests are unkeyed, so the secret lets nobody compute a digest
-//! that anyone else could not. What the secret protects is leaf placement:
-//! whoever holds it can
-//! compute leaf paths, and so could steer versions into long shared path
-//! prefixes that make gossip slower and costlier (`NetworkSecret` gives the
-//! argument). Where the transport is confidential, an observer of the transport
-//! cannot do that.
+//! Whoever holds it can compute leaf paths, and so could steer versions into
+//! long shared path prefixes that make gossip slower and costlier.
 //!
-//! The item is one tagged byte string whose length the reader checks, so a
-//! later dialect can extend its contents by changing its declared length and
-//! layout here alone.
+//! The secret is transported over the network as a tagged byte string whose
+//! length the reader checks, so a later dialect can extend its contents by
+//! changing its declared length and layout here alone.
 
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use zeroize::Zeroizing;
@@ -125,8 +119,8 @@ where
 
 /// The complete secret item carrying `secret`.
 ///
-/// The item holds the secret's bytes, so it zeroizes when it drops, as the
-/// same best-effort hygiene as [`NetworkSecret`]'s own.
+/// The item holds the secret's bytes, so it zeroizes when it drops, as the same
+/// best-effort hygiene as [`NetworkSecret`]'s own.
 fn encode(secret: &NetworkSecret) -> Zeroizing<[u8; ITEM_LEN]> {
     let mut item = Zeroizing::new([0; ITEM_LEN]);
     let (opening, body) = item.split_at_mut(PREFIX_LEN);

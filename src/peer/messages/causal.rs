@@ -59,8 +59,7 @@ impl PartialOrd for StageKey {
 /// costs may burst arbitrarily, up to the total number of messages in the
 /// underlying [`Peer`](crate::Peer).
 ///
-/// Holding this stream open does not prevent
-/// [`retire`](crate::Peer::retire).
+/// Holding this stream open does not prevent [`retire`](crate::Peer::retire).
 pub struct CausalMessages<T: Send + Sync + 'static> {
     /// The shared replica receiver and its current wait state.
     channel: Channel<T>,

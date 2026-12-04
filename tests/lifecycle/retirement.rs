@@ -57,18 +57,18 @@ impl AsyncBufRead for DeadRead {
 /// One retiring handle's connection and fate.
 #[derive(Clone, Copy, Debug)]
 struct Retirer {
-    /// Whether the counterparty serves this handle's retirement; otherwise
-    /// its connection is dead.
+    /// Whether the counterparty serves this handle's retirement; otherwise its
+    /// connection is dead.
     served: bool,
     /// Whether it is cancelled while a non-retiring handle still exists.
     cancel_waiting: bool,
-    /// Whether it is cancelled once the generation is quiescent, after one
-    /// poll in which no counterparty has run.
+    /// Whether it is cancelled once the generation is quiescent, after one poll
+    /// in which no counterparty has run.
     cancel_quiescent: bool,
 }
 
-/// Retiring handles, the first of which is never cancelled, so that some
-/// handle remains to settle the generation.
+/// Retiring handles, the first of which is never cancelled, so that some handle
+/// remains to settle the generation.
 fn retirers() -> impl Strategy<Value = Vec<Retirer>> {
     prop::collection::vec((any::<bool>(), any::<bool>(), any::<bool>()), 1..6).prop_map(|drawn| {
         drawn
@@ -85,8 +85,8 @@ fn retirers() -> impl Strategy<Value = Vec<Retirer>> {
     })
 }
 
-/// How a retiring handle's call ended, without its connection's halves, so
-/// that the counterparty serving an unused connection meets its end.
+/// How a retiring handle's call ended, without its connection's halves, so that
+/// the counterparty serving an unused connection meets its end.
 enum Settled {
     /// The peer retired; whether the connection came back reusable.
     Retired { reusable: bool },
@@ -313,9 +313,9 @@ enum WaiterFate {
     ServedFinished,
 }
 
-/// Retire one handle of a joined peer over a served connection, cancelling
-/// that call at its `cancel_at`-th poll, while a second handle waits for its
-/// turn over a dead connection.
+/// Retire one handle of a joined peer over a served connection, cancelling that
+/// call at its `cancel_at`-th poll, while a second handle waits for its turn
+/// over a dead connection.
 ///
 /// Returns the waiter's fate, the counterparty, the counterparty's party
 /// before, and the retiree's identity.

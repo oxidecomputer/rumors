@@ -14,9 +14,9 @@ use std::{
 pub struct S<H>(
     /// The predecessor, recorded only in the type.
     ///
-    /// `PhantomData<fn() -> H>` keeps this marker independent of `H`'s auto traits.
-    /// Function pointers are always `Send + Sync`, so checking those traits does
-    /// not recurse through the height chain.
+    /// `PhantomData<fn() -> H>` keeps this marker independent of `H`'s auto
+    /// traits. Function pointers are always `Send + Sync`, so checking those
+    /// traits does not recurse through the height chain.
     PhantomData<fn() -> H>,
 );
 

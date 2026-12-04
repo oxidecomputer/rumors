@@ -299,8 +299,8 @@ fn a_symbolic_link_loop_is_an_error() {
     assert!(matches!(opened, Err(TryLockError::Error(_))), "{opened:?}");
 }
 
-/// Storing through a symbolic link writes the file it names and leaves the
-/// link in place, so the link and the file stay one bookmark.
+/// Storing through a symbolic link writes the file it names and leaves the link
+/// in place, so the link and the file stay one bookmark.
 #[cfg(unix)]
 #[test]
 fn storing_through_a_symbolic_link_keeps_the_link() {

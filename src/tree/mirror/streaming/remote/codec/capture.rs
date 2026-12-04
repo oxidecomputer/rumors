@@ -12,20 +12,19 @@
 //! The harness holds every item to canonical form before rendering it: every
 //! head at its shortest width, definite lengths, well-formed simple values, no
 //! NaN, text free of control characters, and a re-encoding equal to the bytes,
-//! checked down through every embedded item the printer unfolds. On a
-//! canonical item, diagnostic notation with encoding indicators spells the
-//! value exactly, so two different canonical byte streams cannot render
-//! identically; any other item renders as an explicit failure line carrying the
-//! reason above its exact hex. The rendering is therefore injective on wire
-//! bytes. A NaN's sign and payload bits are what the notation cannot spell,
-//! which is why every NaN is rejected; none occurs on the wire, since the
-//! protocol emits no floats and the message type's `Eq` bound excludes
-//! float fields (see [choosing a message type](crate#choosing-a-message-type));
-//! a hand-written `Eq` admitting NaN has declared its NaNs equal. A control
-//! item's or frame's byte count is the observed item's length, and a logical
-//! stream's is the sum of its frames'; the totality witness
-//! ([`assert_items_account_for`]) holds the observed items equal to the pipe's
-//! bytes.
+//! checked down through every embedded item the printer unfolds. On a canonical
+//! item, diagnostic notation with encoding indicators spells the value exactly,
+//! so two different canonical byte streams cannot render identically; any other
+//! item renders as an explicit failure line carrying the reason above its exact
+//! hex. The rendering is therefore injective on wire bytes. A NaN's sign and
+//! payload bits are what the notation cannot spell, which is why every NaN is
+//! rejected; none occurs on the wire, since the protocol emits no floats and
+//! the message type's `Eq` bound excludes float fields (see [choosing a message
+//! type](crate#choosing-a-message-type)); a hand-written `Eq` admitting NaN has
+//! declared its NaNs equal. A control item's or frame's byte count is the
+//! observed item's length, and a logical stream's is the sum of its frames';
+//! the totality witness ([`assert_items_account_for`]) holds the observed items
+//! equal to the pipe's bytes.
 //!
 //! # Where the bytes come from
 //!
@@ -43,9 +42,9 @@
 //! # Depth
 //!
 //! `cbor-diag` recurses on nesting depth without limit: its parser once per
-//! level of structure, and its printer once per level of structure and once
-//! per embedded item it unfolds. The renderer bounds what the printer walks:
-//! the canonical check counts structure and embedded unfolds together against
+//! level of structure, and its printer once per level of structure and once per
+//! embedded item it unfolds. The renderer bounds what the printer walks: the
+//! canonical check counts structure and embedded unfolds together against
 //! [`DEPTH_LIMIT`] and rejects an item that exceeds it, so that item renders as
 //! the explicit failure line over its exact hex and never reaches the printer.
 //! The parser's recursion on structural depth stays unbounded. That is
@@ -72,10 +71,10 @@ use super::{Speaker, Stream, signal::WireSignal};
 ///
 /// Either rendering pins the same bytes, so the limit decides only how much
 /// structure a snapshot spells out. It also bounds the canonical walk's
-/// recursion and the printer's (see the module's depth section). At 256 it
-/// sits far above the committed snapshots' items, which nest a handful of
-/// levels; a payload nested near the message depth limit can exceed it, and
-/// renders as hex.
+/// recursion and the printer's (see the module's depth section). At 256 it sits
+/// far above the committed snapshots' items, which nest a handful of levels; a
+/// payload nested near the message depth limit can exceed it, and renders as
+/// hex.
 const DEPTH_LIMIT: usize = 256;
 
 #[cfg(test)]
@@ -349,8 +348,8 @@ fn canonical(item: &DataItem, remaining: usize) -> Result<(), String> {
 /// fill its byte string exactly; content that does not parse stays a byte
 /// string, which the printer shows as hex.
 ///
-/// The walk parses with the function the printer unfolds with, so the two
-/// agree on which byte strings unfold.
+/// The walk parses with the function the printer unfolds with, so the two agree
+/// on which byte strings unfold.
 fn embedded_item(data: &[u8], remaining: usize) -> Result<(), String> {
     match cbor_diag::parse_bytes(data) {
         Ok(item) if item.to_bytes() != data => Err("embedded item re-encodes differently".into()),

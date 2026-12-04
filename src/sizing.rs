@@ -9,20 +9,22 @@
 //! `rumors` uses internal pipelining to cover for network latency, keeping your
 //! network busy in both directions as much as possible, and therefore
 //! dramatically speeding up gossip.
-//! [`PeerBuilder::sync_memory_budget`](crate::PeerBuilder::sync_memory_budget) constrains how
-//! much transient memory `rumors` is permitted to use for this pipeline during
-//! each gossip session. When actual memory usage approaches this bound,
-//! `rumors` will apply backpressure internally to slow the session down and
-//! keep memory usage lower. This will slow down gossip in some specific
-//! conditions, but ensure that `rumors` does not consume unexpected resources.
+//! [`PeerBuilder::sync_memory_budget`](crate::PeerBuilder::sync_memory_budget)
+//! constrains how much transient memory `rumors` is permitted to use for this
+//! pipeline during each gossip session. When actual memory usage approaches
+//! this bound, `rumors` will apply backpressure internally to slow the session
+//! down and keep memory usage lower. This will slow down gossip in some
+//! specific conditions, but ensure that `rumors` does not consume unexpected
+//! resources.
 //!
-//! In many situations, you will never need to tune this parameter, but if
-//! you want to ensure memory usage is bounded more tightly (for example if you
+//! In many situations, you will never need to tune this parameter, but if you
+//! want to ensure memory usage is bounded more tightly (for example if you
 //! expect many concurrent gossip sessions), you may want to adjust it.
 //!
 //! <div class="warning">
 //!
-//! **Important:** [`PeerBuilder::sync_memory_budget`](crate::PeerBuilder::sync_memory_budget)
+//! **Important:**
+//! [`PeerBuilder::sync_memory_budget`](crate::PeerBuilder::sync_memory_budget)
 //! constrains the memory used by *one gossip session*. If `N` concurrent gossip
 //! sessions could be happening at once, the total possible memory used could be
 //! as much as `N` times the configured budget.
@@ -62,8 +64,8 @@
 //!   gossip overhead!).
 //!
 //! The correlation is not linear in all these variables: in order to use a lot
-//! of memory during synchronization, you really need *all of these* to happen at
-//! once. In particular, the following scenarios might *seem* like they could
+//! of memory during synchronization, you really need *all of these* to happen
+//! at once. In particular, the following scenarios might *seem* like they could
 //! use a lot of memory, but *they will not*:
 //!
 //! - highly divergent peers with many small messages, but on a *low-latency*
@@ -118,8 +120,8 @@
 //!
 //! ### Parameters
 //!
-//! The figures in the rest of this guide are
-//! based on the following simulation parameters:
+//! The figures in the rest of this guide are based on the following simulation
+//! parameters:
 //!
 //! - Message size: fixed at 100 B (everything gets more favorable as this
 //!   *increases*);

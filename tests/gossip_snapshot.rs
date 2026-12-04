@@ -45,8 +45,7 @@ fn empty_pair_converges_immediately() {
     insta::assert_snapshot!(capture_gossip(a, b));
 }
 
-/// One side holds two messages, the other is an empty peer in the same
-/// network.
+/// One side holds two messages, the other is an empty peer in the same network.
 ///
 /// Captures the one-directional flow: the empty peer initiates (the smaller set
 /// wins the election) and its empty greeting listing asks for everything, so
@@ -664,11 +663,11 @@ fn same_live_content_divergent_versions() {
 /// Concurrent, identical redaction.
 ///
 /// Both forks hold `1` and `2`, and *each* independently redacts `1` (the same
-/// message: a join copies the leaf, [`Version`] included) before they
-/// gossip. The two redactions are causally concurrent — distinct version
-/// advances on distinct parties — yet target the same message, so this pins
-/// that the protocol converges idempotently on `{2}` rather than treating the
-/// two redactions as conflicting work to reconcile.
+/// message: a join copies the leaf, [`Version`] included) before they gossip.
+/// The two redactions are causally concurrent — distinct version advances on
+/// distinct parties — yet target the same message, so this pins that the
+/// protocol converges idempotently on `{2}` rather than treating the two
+/// redactions as conflicting work to reconcile.
 #[test]
 fn both_redact_the_same_message() {
     let (a, b) = block_on(async {

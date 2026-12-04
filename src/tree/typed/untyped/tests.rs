@@ -658,8 +658,8 @@ fn reference_hash(node: Node) -> super::Hash {
     reference_hash_and_height(node).0
 }
 
-/// The reference digest of `node`, with the height of its
-/// top, derived from the decomposition alone.
+/// The reference digest of `node`, with the height of its top, derived from the
+/// decomposition alone.
 ///
 /// The node is unwound one virtual level at a time via `into_children`: a
 /// singleton child map is a compressed-prefix byte (a materialized branch
