@@ -250,7 +250,7 @@ divided_proptest! {
         assert!(sessions[1].1.fields["kind"].contains("Gossip"));
         assert_eq!(sessions[1].1.fields["ordinal"], "1");
         for (_, session) in &sessions {
-            assert!(session.fields["protocol"].contains("V2"));
+            assert!(session.fields["protocol"].contains("V3"));
             assert_eq!(session.parent, None);
         }
 

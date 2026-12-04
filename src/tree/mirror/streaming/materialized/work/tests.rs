@@ -5,7 +5,6 @@
 //! [`Backend::parent`], chain across two instances, and pass errors through
 //! unchanged. Counterparty-fault classification lives in [`violations`].
 
-use crate::network::NetworkKeys;
 use crate::tree::mirror::streaming::message::LaterMatches;
 use std::{collections::BTreeSet, convert::Infallible, future};
 
@@ -92,7 +91,7 @@ proptest! {
         dropped in any::<bool>(),
         terminal_ready in any::<bool>(),
     ) {
-        let mut work = Work::new(Local, Recorder::default(), Default::default(), Some(crate::network::NetworkKeys::fixture()));
+        let mut work = Work::new(Local, Recorder::default(), Default::default());
         // A closed consumer may stop a pump before later items are read.
         // Put the error first in that case so it is actually detected.
         let buffered = buffered && !dropped;
@@ -123,7 +122,6 @@ fn work_failure_preempts_parked_tasks() {
         Failing::after(Local, usize::MAX),
         Recorder::default(),
         Default::default(),
-        Some(crate::network::NetworkKeys::fixture()),
     );
     for _ in 0..31 {
         work.tasks.push(Box::pin(future::pending()));
@@ -187,10 +185,10 @@ fn fills_pendings_in_order() {
             .into_iter()
             .map(|item| {
                 item.expect("no errors were fed in")
-                    .map(|node| node.hash(&parent_prefix(3).erase(), NetworkKeys::fixture().hash()))
+                    .map(|node| node.hash(&parent_prefix(3).erase()))
             })
             .collect::<Vec<_>>(),
-        vec![expected.map(|node| node.hash(NetworkKeys::fixture().hash()))],
+        vec![expected.map(|node| node.hash())],
     );
 }
 
@@ -218,10 +216,10 @@ fn ready_none_is_deletion() {
             .into_iter()
             .map(|item| {
                 item.expect("no errors were fed in")
-                    .map(|node| node.hash(&parent_prefix(3).erase(), NetworkKeys::fixture().hash()))
+                    .map(|node| node.hash(&parent_prefix(3).erase()))
             })
             .collect::<Vec<_>>(),
-        vec![expected.map(|node| node.hash(NetworkKeys::fixture().hash()))],
+        vec![expected.map(|node| node.hash())],
     );
 }
 
@@ -296,12 +294,9 @@ fn chains_two_instances() {
     assert_eq!(
         output
             .into_iter()
-            .map(|node| node.map(|node| node.hash(
-                &parent_prefix(3).pop().0.erase(),
-                NetworkKeys::fixture().hash()
-            )))
+            .map(|node| node.map(|node| node.hash(&parent_prefix(3).pop().0.erase())))
             .collect::<Vec<_>>(),
-        vec![expected.map(|node| node.hash(NetworkKeys::fixture().hash()))],
+        vec![expected.map(|node| node.hash())],
     );
 }
 
@@ -361,7 +356,7 @@ proptest! {
             .iter()
             .map(|&radix| Listed {
                 radix,
-                hash: leaf(&mut version).hash(NetworkKeys::fixture().hash()),
+                hash: leaf(&mut version).hash(),
                 grandchildren: Grandchildren::ONE,
                 children_less_one: 0,
             })
@@ -395,7 +390,6 @@ proptest! {
             parent_prefix(0).erase(),
             ours_nodes,
             theirs_listing,
-            Some(&*NetworkKeys::fixture()),
             &stats,
             &mut Charge::default(),
         ))
@@ -477,15 +471,14 @@ proptest! {
     fn no_question_is_led_by_more_than_leading_max(scope in arb_scope()) {
         let mut version = Version::default();
         let prefix = parent_prefix(0).erase();
-        let keys = NetworkKeys::fixture();
         let mut ours = Vec::new();
         let mut theirs = Vec::new();
         for (radix, holder) in (0..=u8::MAX).zip(scope) {
             let at = prefix.push(radix);
             let node = erased(leaf(&mut version));
             let hash = match holder {
-                Holder::Agreeing => node.hash(&at, keys.hash()),
-                _ => erased(leaf(&mut version)).hash(&at, keys.hash()),
+                Holder::Agreeing => node.hash(&at),
+                _ => erased(leaf(&mut version)).hash(&at),
             };
             if matches!(holder, Holder::Ours | Holder::Agreeing | Holder::Differing) {
                 ours.push((radix, node));
@@ -518,7 +511,6 @@ proptest! {
             prefix,
             ours,
             theirs,
-            Some(&*keys),
             &stats,
             &mut Charge::default(),
         ))
@@ -791,7 +783,7 @@ proptest! {
     }
 }
 
-/// The floor allowance of a walk over the in-memory backend is the "about 26.5
+/// The floor allowance of a walk over the in-memory backend is the "about 42.5
 /// MiB" the memory budget's documentation sets aside out of every budget, on
 /// the 64-bit targets the documentation's figures are measured on.
 #[cfg(target_pointer_width = "64")]
@@ -800,7 +792,7 @@ fn the_floor_allowance_is_the_documented_figure() {
     const MIB: usize = 1 << 20;
     let allowance = charges::floor_allowance::<Erased, Infallible>();
     assert!(
-        (26 * MIB + MIB / 4..26 * MIB + 3 * MIB / 4).contains(&allowance),
-        "the floor allowance is {allowance} B, not about 26.5 MiB",
+        (42 * MIB + MIB / 4..42 * MIB + 3 * MIB / 4).contains(&allowance),
+        "the floor allowance is {allowance} B, not about 42.5 MiB",
     );
 }

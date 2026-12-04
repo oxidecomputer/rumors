@@ -94,7 +94,7 @@ use crate::common::wire::wire_gossip_async;
 /// is stated at the pin); the two-sided pin is
 /// `max_cut_spans_the_envelope_session` in `tests/disruption.rs` — re-measure
 /// there before touching this number.
-pub const MAX_CUT: usize = 3072;
+pub const MAX_CUT: usize = 4096;
 
 /// Headroom on the heal loop, as in `peer::quiesce`.
 const MAX_QUIESCE_ROUNDS_PER_PEER: usize = 16;

@@ -3,7 +3,6 @@
 use proptest::prelude::*;
 
 use crate::default;
-use crate::network::NetworkKeys;
 use crate::tree::Root;
 use crate::tree::arb::arb_tree_root;
 use crate::tree::mirror::streaming::{
@@ -20,13 +19,7 @@ type Erased = <Local as Backend>::Erased;
 
 /// A side of a session over `root`, in the serial configuration.
 fn start(root: Root) -> Handshaking<Local, Start> {
-    Handshaking::start(
-        Local,
-        root.into(),
-        Some(NetworkKeys::fixture()),
-        default::TARGET_MESSAGE_SIZE as u64,
-    )
-    .serial()
+    Handshaking::start(Local, root.into(), default::TARGET_MESSAGE_SIZE as u64).serial()
 }
 
 proptest! {

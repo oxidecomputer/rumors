@@ -7,31 +7,85 @@ role: Responder
 control item 0 (30 bytes) / preamble /
 55799_1([
     "rumors",
-    2,
+    3,
     h'85075c6362fdf6d4e12c2575ea5bcd04',
     0,
 ])
-control item 1 (498 bytes) / greeting /
+control item 1 (804 bytes) / greeting /
 24_0(<<{
     "listing": {
-        8: [h'5d73ba1d392881180771962949ebfe24', 0],
-        27_0: [h'4425d0e7afc319f442fbca00e103ad90', 0],
-        48_0: [h'196dccac4beec6084382263a104bdb2c', 0],
-        49_0: [h'3c7e3bd4e06c37003645e6196b683914', 0],
-        82_0: [h'442551e7a1333f4690706a190476b3b8', 0],
-        85_0: [h'4a3297acc0d9d46a81541128f4006f24', 0],
-        98_0: [h'f3b49d3e6e24c4b4b881d6227b6ea10e', 0],
-        111_0: [h'ab31b8f967a7dbec910ef51fa41a6414', 0],
-        137_0: [h'205290c6baa7b1606dbb385eb85f486f', 0],
-        138_0: [h'ee0ff76bf594f2bcf8cb4b74d117c7b5', 0],
-        142_0: [h'7c5d1ace061fc56183404f24843f417b', 0],
-        154_0: [h'5964d3cc3cc235899258d5f6564a9e15', 0],
-        184_0: [h'41d0e35d0b80908331e09d2cdb3ee950', 0],
-        199_0: [h'8ebcd83e7a51efe83db371c15d608f1a', 0],
-        205_0: [h'e571aead7129474e26d476d16db951c1', 0],
-        228_0: [h'030dede115e61163d47bc54ccdf40cb9', 0],
-        245_0: [h'6ca3f050d6773ef09d43680960f1492b', 0],
-        248_0: [h'6f3772bf24594c3f82fa24d4d88bf104', 0],
+        8: [
+            h'af1c8aa1118d079d6e8e0d44ac740ed2b521b4422be49ca26d40c9d22dc024f6',
+            0,
+        ],
+        27_0: [
+            h'716e4cc63c3262c6813359ff8533b1d1a4a27bdc362d0e05e3b8ef3ae465d172',
+            0,
+        ],
+        48_0: [
+            h'b8d1ebb6b82fd0d7e5e7b629816cbdc51e4879e4aaaf32f6eb7e1f0ea151838d',
+            0,
+        ],
+        49_0: [
+            h'3951cc63df609ae9739ae9a0faab9c34539e5f41579e493ffbba3614d9fe06da',
+            0,
+        ],
+        82_0: [
+            h'9c2e0cc4843cdf8fa1aefddea6f6a2a6fde9133d64f67989f8bfa73733aeaf56',
+            0,
+        ],
+        85_0: [
+            h'af6c84528ea1f98c25c7aa1131fb66ccb8dfc5bacd43441e0afc0fed2fe5358e',
+            0,
+        ],
+        98_0: [
+            h'12eafae80e4f75cea2727684cafb54f4075e92c342197c1fe544c519d5dc5d76',
+            0,
+        ],
+        111_0: [
+            h'a2134a103e7e5680f79690def0b99253f3a587eef10c2888e349b789ac976e1b',
+            0,
+        ],
+        137_0: [
+            h'f541d622860086e74ec201b0d95f5806cb2f586acf67669245ea404162fc9223',
+            0,
+        ],
+        138_0: [
+            h'22d48a8cca7dafd345c0e587a0bd2e24880660f281a399b56ef34e1e1f81a114',
+            0,
+        ],
+        142_0: [
+            h'723b3ef0c7a51214a0316b994899e258a7656f163e61ba8254d412c94a48a924',
+            0,
+        ],
+        154_0: [
+            h'9501711e25ee8606fa579b22358ea14b713d29e96a9b7fe675d5acdb4ce3ded5',
+            0,
+        ],
+        184_0: [
+            h'202e4061dafaf51389dc6acd16541728a4104a4522e4d56426f0897da19546aa',
+            0,
+        ],
+        199_0: [
+            h'61115f08848bde699c2db0bfca21f5964bd35737553838a4525bd310f69bc859',
+            0,
+        ],
+        205_0: [
+            h'c71d28e72cee0a5cd867a737cbd03703c763259839bf22b1700639ae12be4ccb',
+            0,
+        ],
+        228_0: [
+            h'0608bf8e51c36437e8c5de000c21797c06e65fcbeda493ecf467a1d1485849b8',
+            0,
+        ],
+        245_0: [
+            h'6f7edb3b240940d4ce669dfe60bf23a7d32c1bb4d5b6a8188012be92b036b248',
+            0,
+        ],
+        248_0: [
+            h'1fd15da8a3f5efdaab53b924229ce097da66d7ea0cbe4a020d8ea0d6d248ef08',
+            0,
+        ],
     },
     "set_len": 18,
     "version": 53846_1(h'427049'),
@@ -42,7 +96,7 @@ control item 1 (498 bytes) / greeting /
 }>>)
 control item 2 (2 bytes) / epilogue /
 "."
-Responder stream 0 (height 31), 357 wire bytes
+Responder stream 0 (height 31), 374 wire bytes
   frame 0 (17 bytes) / Supply(Continue) /
 [0, 6, 63_0(<<63_0(<<53846_1(h'47c390'), 13>>)>>)]
   frame 1 (3 bytes) / QueryEmpty(Continue) /
@@ -53,11 +107,16 @@ Responder stream 0 (height 31), 357 wire bytes
 [0, 2]
   frame 4 (3 bytes) / QueryEmpty(Continue) /
 [0, 2]
-  frame 5 (25 bytes) / Query(Continue) /
+  frame 5 (42 bytes) / Query(Continue) /
 [
     0,
     4,
-    {227_0: [h'58357d6fecdbb39db9e19ebb69ce14b9', 0]},
+    {
+        227_0: [
+            h'bf70de374bdea486166bc7848604844152993b6328982e0c0af5b99036a33eef',
+            0,
+        ],
+    },
 ]
   frame 6 (16 bytes) / Supply(Continue) /
 [0, 6, 63_0(<<63_0(<<53846_1(h'4b11'), 3>>)>>)]
@@ -126,29 +185,77 @@ role: Initiator
 control item 0 (30 bytes) / preamble /
 55799_1([
     "rumors",
-    2,
+    3,
     h'85075c6362fdf6d4e12c2575ea5bcd04',
     0,
 ])
-control item 1 (455 bytes) / greeting /
+control item 1 (727 bytes) / greeting /
 24_0(<<{
     "listing": {
-        16: [h'b20a8131c0b597322612a67d1c23a8de', 0],
-        38_0: [h'ba13407a036f5c4704460d632edbc4e1', 0],
-        47_0: [h'077cfe2159ed4973b5100dde9e2307d9', 0],
-        48_0: [h'e1d844b627f12b0d7e5caf3a30c85bc8', 0],
-        104_0: [h'cb98f5d120102102bb5bf9d600dbe848', 1],
-        125_0: [h'b4e25c41792894533601b1374b461284', 0],
-        129_0: [h'e49b46454e5ee6d85ee04975f8db9d31', 0],
-        131_0: [h'3018e6a4f5ed261f0e2d63eeaf82a41d', 1],
-        165_0: [h'789ee07ad8dbaeb359db8c6eafb18363', 0],
-        175_0: [h'ce7d188f3577d683baf24208f750aefd', 0],
-        176_0: [h'454d6e0935d8b831011d383708f4994c', 0],
-        218_0: [h'25052785602d72bb19f29220f4c4552e', 0],
-        219_0: [h'b74a67581430d38f1290d84513b33fd0', 0],
-        229_0: [h'00ed1dd09c5a8e6c5eb495978bcca85c', 0],
-        240_0: [h'8d1f524fc4c6da4a6cfd79999106a499', 0],
-        250_0: [h'0c72a75eaf6b3e92221df258f74cca82', 0],
+        16: [
+            h'eab02a124b15935b28fcc6eb8d3b3e641c32637ab65296c256810f2f1f4914d6',
+            0,
+        ],
+        38_0: [
+            h'c982cee6b3a681125475f2c047e3b47532533bcd0c661e6e8b27f8e1b8bd5a70',
+            0,
+        ],
+        47_0: [
+            h'f1fe01ef9f0d1a7db39d8e588b5080201f7049a489ddee6798ac0334b0d4f18c',
+            0,
+        ],
+        48_0: [
+            h'89de9428d336707470b126c33f272ce3e07b4698cce469a3da6c4dc630a87c1d',
+            0,
+        ],
+        104_0: [
+            h'eac3c701052b860d0c0413d40e897997ceabd25b9f17bc17c1988aec56598201',
+            1,
+        ],
+        125_0: [
+            h'ca875b7764fdc4b77b0705091b938feee5d9edb27ed8282f38a40828725ba78e',
+            0,
+        ],
+        129_0: [
+            h'325ccc201b94ee20cf7ee3bea562376a0fd1478ddf1c2c6050ae1b73ca593c6a',
+            0,
+        ],
+        131_0: [
+            h'b8b54dde983b25892a0ed447331e8fbe4544db3632e30f12693eb0e21ef1139a',
+            1,
+        ],
+        165_0: [
+            h'42a03381fbd3d3c625cdfcd1ce6564eef31f23253ab7c55a1afa73e0e82d0141',
+            0,
+        ],
+        175_0: [
+            h'5b1059e9cf6875ccb0a42135747a06fba7239fc0c5c130127a71e503c8bb04ed',
+            0,
+        ],
+        176_0: [
+            h'f6ae601315c55b465511e3cea9c20c2d9199888060acc78e0387a83cafe6cf43',
+            0,
+        ],
+        218_0: [
+            h'cbf479e7fda28afc8007218493cee8cb224b9ffcfd2ec340515df9a9a1b07a88',
+            0,
+        ],
+        219_0: [
+            h'3ba066c9f65e9925833c8ce0f74386a59f0ef861cf7af71ea7121cdd6c78fcea',
+            0,
+        ],
+        229_0: [
+            h'3942c299ee8a134c98c14996d35edfbe03368fe59b029ebb0a961d4c3a454856',
+            0,
+        ],
+        240_0: [
+            h'fea76073400f88325c9f7666cdcb4728bba00af8f2d6635eccb48a7098e7053e',
+            0,
+        ],
+        250_0: [
+            h'2c902a97a2be103f3a3bc780e59b64a9937a9f9374172f536a575d1c5852df14',
+            0,
+        ],
     },
     "set_len": 18,
     "version": 53846_1(h'704b'),

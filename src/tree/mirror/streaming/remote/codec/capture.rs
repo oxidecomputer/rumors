@@ -1,4 +1,4 @@
-//! Rendering of captured V2 traffic in CBOR diagnostic notation.
+//! Rendering of captured V3 traffic in CBOR diagnostic notation.
 //!
 //! The snapshot suites pin every wire byte of a captured session, and this
 //! module is the form that pin takes: the harness's framing (each direction,
@@ -57,6 +57,7 @@
 use std::{collections::BTreeMap, fmt::Write as _};
 
 use crate::observe::Role;
+use crate::tree::mirror::secret;
 use cbor_diag::{DataItem, IntegerWidth, Simple};
 
 use crate::tree::mirror::cbor::{
@@ -116,16 +117,21 @@ pub struct HookStream {
     pub items: Vec<Vec<u8>>,
 }
 
-/// Assert that the concatenation of `items` reproduces `wire` exactly.
+/// Assert that `items` account for every byte of `wire`, once and in order:
+/// each item reproduces its stretch of the wire exactly, except a join's secret
+/// item, which observers receive with the secret zeroed.
 ///
-/// The totality witness that licenses rendering hook items as a pin of wire
-/// bytes: every transport byte is some observed item's byte, once, in order.
-/// Panics on any mismatch, naming the first divergence.
+/// The totality check that licenses rendering hook items as a record of wire
+/// bytes. Panics on any mismatch, naming the first divergence.
 pub fn assert_items_account_for(items: &[Vec<u8>], wire: &[u8]) {
     let mut rest = wire;
     for (index, item) in items.iter().enumerate() {
+        let accounted = match secret::as_observed(rest) {
+            Some(observed) => item.as_slice() == observed,
+            None => rest.get(..item.len()) == Some(item.as_slice()),
+        };
         assert!(
-            rest.len() >= item.len() && &rest[..item.len()] == item.as_slice(),
+            accounted,
             "observed item {index} does not match the wire at offset {}",
             wire.len() - rest.len(),
         );
@@ -166,14 +172,7 @@ fn render_direction(label: &str, capture: &HookCapture, out: &mut String) {
             item.len()
         )
         .unwrap();
-        if is_ephemeral(item) {
-            // The join's key exchange draws fresh keys every session, so
-            // these items' bytes differ from run to run; the header pins
-            // their tag and width, and the totality check holds their bytes.
-            writeln!(out, "/ contents drawn fresh each session; not rendered /").unwrap();
-        } else {
-            render_item(item, out);
-        }
+        render_item(item, out);
     }
 
     let mut streams = BTreeMap::new();
@@ -199,25 +198,12 @@ fn render_direction(label: &str, capture: &HookCapture, out: &mut String) {
     }
 }
 
-/// Whether a control item carries the joining key exchange's fresh,
-/// per-session bytes: the joiner's public key, or the encapsulated key and the
-/// secret sealed to the joiner's key.
-fn is_ephemeral(item: &[u8]) -> bool {
-    let mut probe = item;
-    cbor::read_head(&mut probe).is_ok_and(|head| {
-        head.major == MAJOR_TAG
-            && (head.value == crate::tags::JOINING_KEY_TAG
-                || head.value == crate::tags::NETWORK_SECRET_TAG)
-    })
-}
-
 /// Name one control item by its shape.
 ///
 /// The control items are position- and shape-determined: the self-described tag
-/// opens the preamble, the joining-key tag is the ephemeral key a joining
-/// peer sends after its preamble, the network-secret tag is the secret its
-/// provider seals for it, the embedded-item tag wraps the greeting, a tagged
-/// party atom is the identity hand-off, and the dot text item is the epilogue.
+/// opens the preamble, the network-secret tag is the secret a provider sends a
+/// joining peer, the embedded-item tag wraps the greeting, a tagged party atom
+/// is the identity hand-off, and the dot text item is the epilogue.
 fn control_item_name(item: &[u8]) -> &'static str {
     let mut probe = item;
     let Ok(head) = cbor::read_head(&mut probe) else {
@@ -225,8 +211,7 @@ fn control_item_name(item: &[u8]) -> &'static str {
     };
     match (head.major, head.value) {
         (MAJOR_TAG, cbor::TAG_SELF_DESCRIBED) => "preamble",
-        (MAJOR_TAG, crate::tags::JOINING_KEY_TAG) => "joining key",
-        (MAJOR_TAG, crate::tags::NETWORK_SECRET_TAG) => "sealed network secret",
+        (MAJOR_TAG, crate::tags::NETWORK_SECRET_TAG) => "network secret",
         (MAJOR_TAG, TAG_EMBEDDED_ITEM) => "greeting",
         (MAJOR_TAG, crate::tags::PARTY_TAG) => "party hand-off",
         (MAJOR_TEXT, _) => "epilogue",

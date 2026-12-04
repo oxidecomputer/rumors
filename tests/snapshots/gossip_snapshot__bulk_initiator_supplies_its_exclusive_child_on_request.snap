@@ -7,13 +7,18 @@ role: Initiator
 control item 0 (30 bytes) / preamble /
 55799_1([
     "rumors",
-    2,
+    3,
     h'85075c6362fdf6d4e12c2575ea5bcd04',
     0,
 ])
-control item 1 (142 bytes) / greeting /
+control item 1 (159 bytes) / greeting /
 24_0(<<{
-    "listing": {184_0: [h'c47f2cd39c48c6ccc483fb39e53017d7', 1]},
+    "listing": {
+        184_0: [
+            h'a7977ca27b4396e0955c8f28e509dea4a2426439de7050fe546cd4b0dd74233b',
+            1,
+        ],
+    },
     "set_len": 2,
     "version": 53846_1(h'40ff01f9'),
     "grandchildren": 2,
@@ -36,16 +41,25 @@ role: Responder
 control item 0 (30 bytes) / preamble /
 55799_1([
     "rumors",
-    2,
+    3,
     h'85075c6362fdf6d4e12c2575ea5bcd04',
     0,
 ])
-control item 1 (182 bytes) / greeting /
+control item 1 (233 bytes) / greeting /
 24_0(<<{
     "listing": {
-        125_0: [h'b4e25c41792894533601b1374b461284', 0],
-        176_0: [h'454d6e0935d8b831011d383708f4994c', 0],
-        250_0: [h'0c72a75eaf6b3e92221df258f74cca82', 0],
+        125_0: [
+            h'ca875b7764fdc4b77b0705091b938feee5d9edb27ed8282f38a40828725ba78e',
+            0,
+        ],
+        176_0: [
+            h'f6ae601315c55b465511e3cea9c20c2d9199888060acc78e0387a83cafe6cf43',
+            0,
+        ],
+        250_0: [
+            h'2c902a97a2be103f3a3bc780e59b64a9937a9f9374172f536a575d1c5852df14',
+            0,
+        ],
     },
     "set_len": 3,
     "version": 53846_1(h'7077'),

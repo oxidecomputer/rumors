@@ -5,10 +5,11 @@ use proptest::prelude::*;
 use proptest::test_runner::TestCaseError;
 
 use crate::tree::arb::{arb_leaf_paths, arb_radixes, arb_version};
+use crate::tree::typed::Hash;
 use crate::{Version, message::Message};
 
 use super::{
-    Body, HashKey, Node, PATH_LEN, SortedLeaves, View,
+    Body, Node, PATH_LEN, SortedLeaves, View,
     fan::{Fan, heap_slots},
 };
 
@@ -37,12 +38,6 @@ const MAX_BRANCHING: usize = 256;
 /// capped at `min(MAX_BRANCHING, budget)`, so to exercise very wide branches
 /// the budget must be at least that wide.
 pub(super) const TREE_LEAF_BUDGET: usize = 16;
-
-/// The hash key these tests digest nodes under: the fixture network's, the one
-/// key every node built here caches its digest under.
-pub(super) fn key() -> HashKey {
-    HashKey::fixture()
-}
 
 /// Generate an arbitrary tree of uniform depth `depth` with at most `budget`
 /// leaves, constructed only via the public smart constructors `Node::leaf` and
@@ -298,10 +293,10 @@ proptest! {
     fn decompose_and_rebuild_preserves_hash_and_ceiling(
         tree in (0..=MAX_TEST_DEPTH).prop_flat_map(|d| arb_tree(d, TREE_LEAF_BUDGET)),
     ) {
-        let hash_before = tree.hash(&key());
+        let hash_before = tree.hash();
         let ceiling_before = tree.ceiling().clone();
         let rebuilt = rebuild_with(tree, &|b| b.clone());
-        prop_assert_eq!(rebuilt.hash(&key()), hash_before);
+        prop_assert_eq!(rebuilt.hash(), hash_before);
         prop_assert_eq!(rebuilt.ceiling(), &ceiling_before);
     }
 
@@ -437,7 +432,7 @@ proptest! {
             wrapped.compressed_prefix_len(),
             child_prefix_len + indices.len(),
         );
-        prop_assert_eq!(wrapped.hash(&key()), reference_hash(wrapped.clone()));
+        prop_assert_eq!(wrapped.hash(), reference_hash(wrapped.clone()));
     }
 
     /// Popping the topmost compressed-prefix byte (via `into_children`)
@@ -483,7 +478,7 @@ proptest! {
                 .expect("one-child branch is non-empty");
         }
 
-        prop_assert_eq!(popped.hash(&key()), reference.hash(&key()));
+        prop_assert_eq!(popped.hash(), reference.hash());
     }
 
     /// A one-child branch at index `i` never materializes: `Node::branch`
@@ -499,12 +494,12 @@ proptest! {
         index in any::<u8>(),
         child in (0..=MAX_TEST_DEPTH).prop_flat_map(|d| arb_tree(d, TREE_LEAF_BUDGET)),
     ) {
-        let child_hash = child.hash(&key());
+        let child_hash = child.hash();
         let wrapped = Node::branch(Fan::unit(index, child))
             .expect("one-child branch is non-empty");
 
-        prop_assert_ne!(wrapped.hash(&key()), child_hash);
-        prop_assert_eq!(wrapped.hash(&key()), reference_hash(wrapped.clone()));
+        prop_assert_ne!(wrapped.hash(), child_hash);
+        prop_assert_eq!(wrapped.hash(), reference_hash(wrapped.clone()));
     }
 
     /// `beneath` must invalidate the memoized hash.
@@ -520,11 +515,11 @@ proptest! {
         index in any::<u8>(),
         child in (0..=MAX_TEST_DEPTH).prop_flat_map(|d| arb_tree(d, TREE_LEAF_BUDGET)),
     ) {
-        let child_hash = child.hash(&key()); // populate the child's lazy memo
+        let child_hash = child.hash(); // populate the child's lazy memo
         let wrapped = child.beneath(index);
 
-        prop_assert_ne!(wrapped.hash(&key()), child_hash);
-        prop_assert_eq!(wrapped.hash(&key()), reference_hash(wrapped.clone()));
+        prop_assert_ne!(wrapped.hash(), child_hash);
+        prop_assert_eq!(wrapped.hash(), reference_hash(wrapped.clone()));
     }
 
     /// `into_children` popping a prefix byte must invalidate the memoized hash.
@@ -537,15 +532,15 @@ proptest! {
         index in any::<u8>(),
         child in (0..=MAX_TEST_DEPTH).prop_flat_map(|d| arb_tree(d, TREE_LEAF_BUDGET)),
     ) {
-        let child_hash = child.hash(&key());
+        let child_hash = child.hash();
         let wrapped = child.beneath(index);
-        let top_hash = wrapped.hash(&key()); // populate the wrapped node's lazy memo
+        let top_hash = wrapped.hash(); // populate the wrapped node's lazy memo
         prop_assert_ne!(top_hash, child_hash);
 
         let popped = wrapped.into_children().expect("non-empty");
         let (_, popped_child) = popped.iter().next().expect("singleton");
 
-        prop_assert_eq!(popped_child.hash(&key()), child_hash);
+        prop_assert_eq!(popped_child.hash(), child_hash);
     }
 
     /// Node hashes match the independent encoding of their kind, prefix,
@@ -554,7 +549,7 @@ proptest! {
     fn hash_matches_independent_reference(
         tree in (0..=MAX_TEST_DEPTH).prop_flat_map(|d| arb_tree(d, TREE_LEAF_BUDGET)),
     ) {
-        prop_assert_eq!(tree.hash(&key()), reference_hash(tree.clone()));
+        prop_assert_eq!(tree.hash(), reference_hash(tree.clone()));
     }
 
     /// Node diagnostics display compressed prefixes in path order at every length.
@@ -596,23 +591,23 @@ proptest! {
         let mut node = bare.clone();
         for &radix in path.iter().rev() {
             // Cache before each change: adding a level must invalidate it.
-            node.hash(&key());
+            node.hash();
             node = node.beneath(radix);
         }
-        prop_assert_eq!(node.hash(&key()), key().leaf(PATH_LEN, &path));
+        prop_assert_eq!(node.hash(), Hash::leaf(PATH_LEN, &path));
         prop_assert!(bare.get(&[]).is_some());
 
         for depth in 0..path.len() {
             // Keeping this handle forces prefix removal to copy node state.
             let retained = node.clone();
-            let hash = retained.hash(&key());
+            let hash = retained.hash();
             let children = node.into_children().expect("a prefix has a child");
             prop_assert_eq!(children.len(), 1);
             let (radix, child) = children.into_iter().next().expect("one child");
             prop_assert_eq!(radix, path[depth]);
             let below = &path[depth + 1..];
-            prop_assert_eq!(child.hash(&key()), key().leaf(below.len(), below));
-            prop_assert_eq!(retained.hash(&key()), hash);
+            prop_assert_eq!(child.hash(), Hash::leaf(below.len(), below));
+            prop_assert_eq!(retained.hash(), hash);
             prop_assert!(retained.get(&path[depth..]).is_some());
             node = child;
         }
@@ -663,7 +658,7 @@ fn reference_hash(node: Node) -> super::Hash {
     reference_hash_and_height(node).0
 }
 
-/// The reference digest of `node` under the fixture key, with the height of its
+/// The reference digest of `node`, with the height of its
 /// top, derived from the decomposition alone.
 ///
 /// The node is unwound one virtual level at a time via `into_children`: a
@@ -677,7 +672,7 @@ fn reference_hash(node: Node) -> super::Hash {
 /// a leaf,
 /// `BRANCH_TAG ‖ height ‖ len ‖ prefix ‖ count(u16 BE) ‖ (radix ‖ hash)*` for a
 /// branch — with every child hash computed by the same reference recursively,
-/// never by [`Node::hash`], and keyed by [`HashKey::of`].
+/// never by [`Node::hash`], and digested by [`Hash::of`].
 fn reference_hash_and_height(mut node: Node) -> (super::Hash, usize) {
     const LEAF_TAG: u8 = 0;
     const BRANCH_TAG: u8 = 1;
@@ -689,7 +684,7 @@ fn reference_hash_and_height(mut node: Node) -> (super::Hash, usize) {
                 let height = prefix.len();
                 let mut buf = vec![LEAF_TAG, byte(height), byte(prefix.len())];
                 buf.extend_from_slice(&prefix);
-                return (key().of(&buf), height);
+                return (Hash::of(&buf), height);
             }
             Ok(children) if children.len() == 1 => {
                 let (index, child) = children.into_iter().next().expect("len checked");
@@ -714,7 +709,7 @@ fn reference_hash_and_height(mut node: Node) -> (super::Hash, usize) {
                 buf.extend_from_slice(&prefix);
                 buf.extend_from_slice(&count.to_be_bytes());
                 buf.extend_from_slice(&records);
-                return (key().of(&buf), height);
+                return (Hash::of(&buf), height);
             }
         };
     }
@@ -786,7 +781,7 @@ fn branch_releases_the_allocation_a_shortened_fan_kept() {
 /// leaves at `paths`) one virtual level at a time, checking at every position
 /// that its hash matches the canonical from-scratch construction.
 fn check_virtual_levels(node: Node, depth: usize, paths: &[[u8; 32]]) -> Result<(), TestCaseError> {
-    prop_assert_eq!(node.hash(&key()), canonical_at(depth, paths).hash(&key()));
+    prop_assert_eq!(node.hash(), canonical_at(depth, paths).hash());
     match node.into_children() {
         // A bare leaf: the walk consumed the entire 32-byte path.
         Err(_leaf) => prop_assert_eq!(depth, 32),
@@ -817,10 +812,7 @@ fn node_hash_preimage_is_in_path_order() {
     let leaf = Node::leaf(Version::new(), Message::new(()));
     let wrapped = leaf.beneath(0xAA).beneath(0xBB);
     // Height 2: the wrapped leaf's top lies two levels above it.
-    assert_eq!(
-        wrapped.hash(&key()),
-        key().of(&[LEAF_TAG, 2, 2, 0xBB, 0xAA])
-    );
+    assert_eq!(wrapped.hash(), Hash::of(&[LEAF_TAG, 2, 2, 0xBB, 0xAA]));
 }
 
 /// A hand-built two-leaf tree pins the preimages end to end.
@@ -844,7 +836,7 @@ fn small_tree_hash_matches_byte_literal_preimage() {
         let len = u8::try_from(suffix.len()).expect("short suffix");
         let mut buf = vec![LEAF_TAG, len, len];
         buf.extend_from_slice(suffix);
-        key().of(&buf)
+        Hash::of(&buf)
     };
     // Root: height 32, prefix [1, 2] (path order), two children at radixes
     // 3 and 7, each a leaf whose suffix is the rest of its path.
@@ -854,7 +846,7 @@ fn small_tree_hash_matches_byte_literal_preimage() {
     preimage.push(7);
     preimage.extend_from_slice(leaf_hash(&high[3..]).as_bytes());
 
-    assert_eq!(tree.hash(&key()), key().of(&preimage));
+    assert_eq!(tree.hash(), Hash::of(&preimage));
 }
 
 /// Keep node layout growth explicit: every leaf pays for the largest `Body`
@@ -906,7 +898,7 @@ fn same_tree(actual: &Node, expected: &Node) -> Result<(), TestCaseError> {
         actual.inner.prefix.as_slice(),
         expected.inner.prefix.as_slice()
     );
-    prop_assert_eq!(actual.hash(&key()), expected.hash(&key()));
+    prop_assert_eq!(actual.hash(), expected.hash());
     prop_assert_eq!(actual.len(), expected.len());
     match (&actual.inner.body, &expected.inner.body) {
         (

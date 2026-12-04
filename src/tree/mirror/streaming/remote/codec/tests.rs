@@ -9,7 +9,7 @@ use std::pin::Pin;
 use std::task::{Context, Poll};
 
 use proptest::{collection::vec, prelude::*};
-use sha3::Digest;
+use sha2::Digest;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 
 use super::frame::{LeafRun, MAX_QUERY_CHILDREN, listing_entry_len};
@@ -668,7 +668,7 @@ struct CorpusBucket {
     accepted: usize,
     rejected: usize,
     rejection: Option<StreamClass>,
-    hasher: sha3::Sha3_256,
+    hasher: sha2::Sha256,
 }
 
 impl CorpusBucket {

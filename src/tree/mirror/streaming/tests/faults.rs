@@ -25,17 +25,14 @@ use crate::tree::{
     Root,
     arb::{arb_wide_divergent_pair, leaf_parent_dispute_pair},
     typed::{
-        Hash, HashKey,
+        Hash,
         height::{self, Height as _},
     },
 };
 
-/// The digest of `root`'s live set under the fixture keys, which the streaming
-/// test sessions run under, or `None` for an empty root.
+/// The digest of `root`'s live set, or `None` for an empty root.
 fn live_hash(root: &Root) -> Option<Hash> {
-    root.node
-        .as_ref()
-        .map(|node| node.hash(&HashKey::fixture()))
+    root.node.as_ref().map(|node| node.hash())
 }
 
 /// A `Failing<Local>` endpoint in the serial configuration over `root`, its
@@ -46,13 +43,7 @@ fn failing_start(backend: Failing<Local>, root: Root) -> Handshaking<Failing<Loc
         ceiling: root.ceiling,
         root: root.node.map(|node| backend.root(node.into())),
     };
-    Handshaking::start(
-        backend,
-        root,
-        Some(crate::network::NetworkKeys::fixture()),
-        default::TARGET_MESSAGE_SIZE as u64,
-    )
-    .serial()
+    Handshaking::start(backend, root, default::TARGET_MESSAGE_SIZE as u64).serial()
 }
 
 /// The last ordinary walk reply in the full-depth fixture.

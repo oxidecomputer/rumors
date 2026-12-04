@@ -14,8 +14,7 @@ use crate::Version;
 /// Equality and ordering compare only the remaining bytes.
 #[repr(transparent)]
 pub struct Path<H: Height = Root> {
-    /// Remaining height; the function marker avoids `Send`/`Sync` bounds on
-    /// `H`.
+    /// Remaining height; the `fn()` marker avoids `Send`/`Sync` bounds on `H`.
     height: PhantomData<fn() -> H>,
     /// Full leaf address, including bytes already consumed by traversal.
     hash: [u8; PATH_LEN],

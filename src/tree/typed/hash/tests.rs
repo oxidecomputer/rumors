@@ -1,13 +1,8 @@
 //! Hash input layouts, the kind, height and length fields that distinguish
-//! them, and the keyed hash they are digested by.
+//! them, and the hash they are digested by.
 
-use super::{BRANCH_TAG, HMAC_KEY_LEN, Hash, HashKey, LEAF_TAG, MERKLE_HASH_LEN};
+use super::{BRANCH_TAG, Hash, LEAF_TAG, MERKLE_HASH_LEN};
 use proptest::prelude::*;
-
-/// The fixture network's hash key, the key these layout tests digest under.
-fn key() -> HashKey {
-    HashKey::fixture()
-}
 
 /// Generates two distinct one-byte heights.
 fn arb_distinct_heights() -> impl Strategy<Value = (usize, usize)> {
@@ -39,7 +34,7 @@ fn branch_preimage_layout() {
         expected.extend_from_slice(&child.0);
     }
 
-    assert_eq!(key().branch(20, &prefix, children), key().of(&expected));
+    assert_eq!(Hash::branch(20, &prefix, children), Hash::of(&expected));
 }
 
 /// A leaf hashes its kind tag, its height, and its length-tagged path suffix.
@@ -49,7 +44,7 @@ fn branch_preimage_layout() {
 fn leaf_preimage_layout() {
     let suffix = [0x01, 0x02, 0x03, 0x04];
     let expected = vec![LEAF_TAG, 4, 4, 0x01, 0x02, 0x03, 0x04];
-    assert_eq!(key().leaf(4, &suffix), key().of(&expected));
+    assert_eq!(Hash::leaf(4, &suffix), Hash::of(&expected));
 }
 
 proptest! {
@@ -60,7 +55,7 @@ proptest! {
         let high = a.max(b);
         for low in [a.min(b), high] {
             let result = std::panic::catch_unwind(|| {
-                key().branch(1, &[], [(high, Hash::default()), (low, Hash::default())]);
+                Hash::branch(1, &[], [(high, Hash::default()), (low, Hash::default())]);
             });
             prop_assert!(result.is_err(), "accepted radixes {}, {}", high, low);
         }
@@ -75,35 +70,12 @@ proptest! {
             let mut input = vec![LEAF_TAG, len, len];
             input.extend_from_slice(suffix);
             prop_assert_eq!(
-                key().leaf(usize::from(len), suffix),
-                key().of(&input),
+                Hash::leaf(usize::from(len), suffix),
+                Hash::of(&input),
                 "suffix length {}",
                 len
             );
         }
-    }
-
-    /// A digest is HMAC-SHA-256 of its input under the hash key, truncated
-    /// to the Merkle width.
-    ///
-    /// The expected value is recomputed through the `hmac` crate's one-shot
-    /// interface rather than the pre-keyed state the key clones. The
-    /// network's tests check that the key schedule derives the key itself.
-    #[test]
-    fn a_digest_is_the_truncated_keyed_hash(
-        raw in any::<[u8; HMAC_KEY_LEN]>(),
-        input in proptest::collection::vec(any::<u8>(), 0..300),
-    ) {
-        use hmac::{Hmac, KeyInit, Mac};
-        use sha2::Sha256;
-
-        let expected = <Hmac<Sha256>>::new_from_slice(&raw)
-            .expect("HMAC accepts a key of any length")
-            .chain_update(&input)
-            .finalize()
-            .into_bytes();
-        let derived = <[u8; MERKLE_HASH_LEN]>::from(HashKey::new(&raw).of(&input));
-        prop_assert_eq!(&derived[..], &expected[..MERKLE_HASH_LEN]);
     }
 
     /// One branch layout at two different heights hashes to two different
@@ -119,31 +91,8 @@ proptest! {
     ) {
         let children = [(0u8, Hash(digests[0])), (1u8, Hash(digests[1]))];
         prop_assert_ne!(
-            key().branch(low, &prefix, children),
-            key().branch(high, &prefix, children),
-        );
-    }
-
-    /// One leaf layout and one branch layout each hash to unrelated digests
-    /// under two different keys: the key enters every digest.
-    ///
-    /// The disagreement fails with probability about 2⁻¹²⁸ per comparison.
-    #[test]
-    fn different_keys_give_unrelated_digests(
-        a in any::<[u8; HMAC_KEY_LEN]>(),
-        byte in 0..HMAC_KEY_LEN,
-        flip in 1..=u8::MAX,
-        suffix in proptest::collection::vec(any::<u8>(), 0..=32),
-        digests in any::<[[u8; MERKLE_HASH_LEN]; 2]>(),
-    ) {
-        let mut b = a;
-        b[byte] ^= flip;
-        let (a, b) = (HashKey::new(&a), HashKey::new(&b));
-        prop_assert_ne!(a.leaf(suffix.len(), &suffix), b.leaf(suffix.len(), &suffix));
-        let children = [(0u8, Hash(digests[0])), (1u8, Hash(digests[1]))];
-        prop_assert_ne!(
-            a.branch(suffix.len() + 1, &suffix, children),
-            b.branch(suffix.len() + 1, &suffix, children),
+            Hash::branch(low, &prefix, children),
+            Hash::branch(high, &prefix, children),
         );
     }
 }
@@ -154,7 +103,7 @@ proptest! {
 #[test]
 #[should_panic(expected = "one-child branch is unrepresentable")]
 fn branch_rejects_a_single_child() {
-    key().branch(1, &[], [(0, Hash::default())]);
+    Hash::branch(1, &[], [(0, Hash::default())]);
 }
 
 /// Reject a leaf whose height, and suffix length, cannot be represented by the
@@ -162,7 +111,7 @@ fn branch_rejects_a_single_child() {
 #[test]
 #[should_panic(expected = "a trie position's height fits in one byte")]
 fn leaf_height_must_fit_one_byte() {
-    key().leaf(256, &[0; 256]);
+    Hash::leaf(256, &[0; 256]);
 }
 
 /// The empty tree hashes as a prefixless branch with no children at the root's
@@ -171,10 +120,10 @@ fn leaf_height_must_fit_one_byte() {
 #[test]
 fn empty_root_is_the_empty_branch() {
     assert_eq!(
-        key().empty_root(),
-        key().of(&[BRANCH_TAG, 32, 0, 0x00, 0x00])
+        Hash::empty_root(),
+        Hash::of(&[BRANCH_TAG, 32, 0, 0x00, 0x00])
     );
-    assert_eq!(key().empty_root(), key().branch(32, &[], []));
+    assert_eq!(Hash::empty_root(), Hash::branch(32, &[], []));
 }
 
 /// An empty-suffix leaf (its parent sits at depth 31) and an empty branch at
@@ -187,7 +136,7 @@ fn empty_root_is_the_empty_branch() {
 /// count, so no leaf preimage equals a branch preimage even under one tag.
 #[test]
 fn empty_suffix_leaf_is_not_an_empty_branch() {
-    assert_ne!(key().leaf(0, &[]), key().branch(0, &[], []));
+    assert_ne!(Hash::leaf(0, &[]), Hash::branch(0, &[], []));
 }
 
 /// A prefix byte cannot masquerade as child-record bytes: two branches whose
@@ -242,14 +191,14 @@ fn prefix_len_separates_boundary_shifts() {
     );
 
     assert_ne!(
-        key().branch(30, &prefix_a, children_a),
-        key().branch(30, &prefix_b, children_b),
+        Hash::branch(30, &prefix_a, children_a),
+        Hash::branch(30, &prefix_b, children_b),
     );
 }
 
 /// A saturated 256-child branch encodes its count as big-endian `0x01 0x00` —
 /// the u16's high byte, the entire reason the field is not a biased byte,
-/// carries through `HashKey::branch` correctly.
+/// carries through `Hash::branch` correctly.
 #[test]
 fn saturated_fan_count_uses_the_high_byte() {
     let children: Vec<(u8, Hash)> = (0u8..=255)
@@ -262,5 +211,24 @@ fn saturated_fan_count_uses_the_high_byte() {
         expected.extend_from_slice(&child.0);
     }
 
-    assert_eq!(key().branch(32, &[], children), key().of(&expected));
+    assert_eq!(Hash::branch(32, &[], children), Hash::of(&expected));
+}
+
+/// A digest is the SHA-256 digest of its input, at full width: the two
+/// FIPS 180-4 example vectors, the empty message and `"abc"`, hash to their
+/// published digests.
+#[test]
+fn a_digest_is_the_sha256_of_its_input() {
+    for (input, expected) in [
+        (
+            &b""[..],
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        ),
+        (
+            &b"abc"[..],
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+        ),
+    ] {
+        assert_eq!(hex::encode(Hash::of(input).as_bytes()), expected);
+    }
 }

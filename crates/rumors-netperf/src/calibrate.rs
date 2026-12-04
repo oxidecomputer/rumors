@@ -90,7 +90,7 @@ use std::time::Instant;
 
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
-use sha3::{Digest, Sha3_256};
+use sha2::{Digest, Sha256};
 
 use crate::driver::{Measured, Prepared};
 use crate::emulate;
@@ -301,7 +301,7 @@ pub fn probe_points(sessions: &[Session]) -> Result<(Point, Point)> {
 
 /// Where a calibration for `fingerprint` and these probes is cached.
 pub fn cache_path(fingerprint: &str, noise: &Point, fidelity: &Point) -> Option<PathBuf> {
-    let mut hasher = Sha3_256::new();
+    let mut hasher = Sha256::new();
     hasher.update(noise.key().as_bytes());
     hasher.update(fidelity.key().as_bytes());
     let probes = hex(&hasher.finalize()[..6]);

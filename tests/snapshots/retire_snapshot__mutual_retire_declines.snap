@@ -6,7 +6,7 @@ direction A -> B
 control item 0 (30 bytes) / preamble /
 55799_1([
     "rumors",
-    2,
+    3,
     h'85075c6362fdf6d4e12c2575ea5bcd04',
     1,
 ])
@@ -17,7 +17,7 @@ direction B -> A
 control item 0 (30 bytes) / preamble /
 55799_1([
     "rumors",
-    2,
+    3,
     h'85075c6362fdf6d4e12c2575ea5bcd04',
     1,
 ])

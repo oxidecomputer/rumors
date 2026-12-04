@@ -1,48 +1,32 @@
 use std::fmt::{self, Debug};
 
 use hmac::{Hmac, KeyInit, Mac};
-use sha2::{Sha256, digest::Output};
+use sha2::{Digest, Sha256, digest::Output};
 
 /// Width in bytes of the Merkle digests exchanged during gossip.
-pub(crate) const MERKLE_HASH_LEN: usize = 16;
+///
+/// This is a separate constant from [`PATH_LEN`] because in principle it could
+/// differ (and in fact, *did* differ in past versions of `rumors`).
+/// [`MERKLE_HASH_LEN`] is the width of hashes used for summarizing roots of
+/// subtrees (which could in principle be truncated), whereas [`PATH_LEN`] is
+/// the width of hashes used for computing the path from the root to a leaf
+/// (which could not be truncated, because the structure is fixed).
+pub(crate) const MERKLE_HASH_LEN: usize = 32;
 
 /// Bytes in a full path to a leaf: one byte per 256-ary tree level.
-pub const PATH_LEN: usize = 32;
+pub(crate) const PATH_LEN: usize = 32;
 
 /// The Merkle digest of a subtree.
 ///
-/// This is the result of HMAC-SHA-256 under the network's [`HashKey`] over the
-/// subtree's canonical layout, truncated to the leading 16 bytes of the hash.
+/// This is the SHA-256 digest of the subtree's canonical layout
+/// ([`leaf`](Self::leaf), [`branch`](Self::branch)), at full width. Gossip
+/// stops comparing two subtrees when their digests match.
 ///
-/// The key is derived from the network's secret
-/// ([`NetworkKeys`](crate::network::NetworkKeys)), which prevents anyone who
-/// hasn't ever joined the network from precomputing digests. Since all peers
-/// joining the network are assumed to be authenticated, this prevents any party
-/// who is not already entirely trusted from using indirect influence over peer
-/// behavior (e.g. sending out-of-band messages to peers, or manipulating
-/// network topology) from grinding hashes to engineer a non-accidental
-/// collision.
-///
-/// There's a deliberate tradeoff being made here: the network keys are
-/// *non-rotatable*, since they key every path in the tree, which means that any
-/// *former* peer (even if application logic would reject them authenticating as
-/// a peer directly) could still hold the network keys and thereby perform such
-/// a precomputation attack. If a peer's authorization to join the network could
-/// be revoked by the application *and* it is in-model to assume that an
-/// adversary could have captured the network secret of the revoked peer (but
-/// not controlled the peer's protocol behavior prior to revocation -- that's
-/// always off-model, since peers are always fully trusted!), *and* if the
-/// adversary has perfect control over all messages sent anywhere in the network
-/// either via control of topology or global application message ordering, *and*
-/// if the adversary has access to enough hashing power to grind a 128-bit
-/// collision during such a period of total control or quiescence... *only then*
-/// does this represent an opportunity for the adversary to engineer a hash
-/// collision. Such a collision could only be used to redact existing messages
-/// prematurely (i.e. without legitimate peers issuing such redaction), and not
-/// to insert new messages of any kind. It's hard to imagine how this scenario
-/// could possibly come to pass without the adversary also having direct control
-/// of the peer *while the peer is un-revoked* in which case they could do
-/// anything, so we permit this potentiality in exchange for halving our digests.
+/// Digests are unkeyed: a subtree's digest depends only on the paths of the
+/// leaves beneath it, not on the key that placed them, so the same leaves
+/// digest alike whichever network placed them, and anyone can compute a
+/// digest. Leaf paths, unlike digests, are keyed by the network's secret
+/// ([`PathKey`]); [`NetworkSecret`](crate::network::NetworkSecret) says why.
 #[derive(Copy, Clone, Eq, PartialEq, Ord, PartialOrd, Hash, Default)]
 #[repr(transparent)]
 pub struct Hash([u8; MERKLE_HASH_LEN]);
@@ -70,7 +54,7 @@ const CHILD_RECORD_LEN: usize = 1 + MERKLE_HASH_LEN;
 /// big-endian `u16`.
 const BRANCH_HEADER_LEN: usize = 3 * size_of::<u8>() + size_of::<u16>();
 
-/// The most bytes [`HashKey::branch`] allocates for one preimage in the typed
+/// The most bytes [`Hash::branch`] allocates for one preimage in the typed
 /// tree: the header, a compressed prefix of at most [`PATH_LEN`] bytes, and a
 /// record for each child of a full fan.
 pub(crate) const MAX_BRANCH_PREIMAGE_LEN: usize =
@@ -136,7 +120,7 @@ impl PathHash {
     }
 }
 
-/// Bytes of each HMAC key the network's key schedule derives: one SHA-256
+/// Bytes of the path key the network's key schedule derives: one SHA-256
 /// output, HMAC-SHA-256's full-strength key.
 pub(crate) const HMAC_KEY_LEN: usize = size_of::<Output<Sha256>>();
 
@@ -181,51 +165,14 @@ impl Debug for PathKey {
     }
 }
 
-/// The keyed hash of a network's content tree: HMAC-SHA-256 under the network's
-/// hash key, truncated to [`MERKLE_HASH_LEN`] bytes.
-///
-/// The network's key schedule derives the key from its secret
-/// ([`NetworkKeys`](crate::network::NetworkKeys)).
-#[derive(Clone)]
-pub struct HashKey(Hmac<Sha256>);
-
-/// Hash canonical node layouts under one network's secret.
-impl HashKey {
-    /// Key the tree hash with `key`, the hash key the network's key schedule
-    /// derives.
-    ///
-    /// [`NetworkKeys`](crate::network::NetworkKeys) derives each network's key
-    /// once; everything else borrows it from there.
-    pub(crate) fn new(key: &[u8; HMAC_KEY_LEN]) -> Self {
-        Self(Hmac::new_from_slice(key).expect("HMAC accepts a key of any length"))
-    }
-
-    /// The key of trees tests build directly: the tree hash under
-    /// [`NetworkSecret::FIXTURE`](crate::network::NetworkSecret::FIXTURE),
-    /// which `Tree::default` uses.
-    #[cfg(test)]
-    pub(crate) fn fixture() -> Self {
-        crate::network::NetworkKeys::fixture().hash().clone()
-    }
-
-    /// The keyed hash of a contiguous byte slice: HMAC-SHA-256 of `bytes` under
-    /// this key, truncated to its leading [`MERKLE_HASH_LEN`] bytes.
+/// Hash canonical node layouts.
+impl Hash {
+    /// The SHA-256 digest of a contiguous byte slice.
     ///
     /// [`leaf`](Self::leaf) and [`branch`](Self::branch) are this function over
     /// their layouts; tests use it to check those layouts byte for byte.
-    pub fn of(&self, bytes: &[u8]) -> Hash {
-        let mut mac = self.0.clone();
-        mac.update(bytes);
-        Self::truncated(mac)
-    }
-
-    /// Finish `mac` and keep its leading [`MERKLE_HASH_LEN`] bytes, the
-    /// truncation SP 800-107 approves for HMAC outputs.
-    fn truncated(mac: Hmac<Sha256>) -> Hash {
-        let full = mac.finalize().into_bytes();
-        let mut out = [0u8; MERKLE_HASH_LEN];
-        out.copy_from_slice(&full[..MERKLE_HASH_LEN]);
-        Hash(out)
+    pub fn of(bytes: &[u8]) -> Hash {
+        Hash(Sha256::digest(bytes).into())
     }
 
     /// Hash `LEAF_TAG ‖ height ‖ suffix_len ‖ suffix`.
@@ -247,7 +194,7 @@ impl HashKey {
     /// through the typed tree, whose heights and compressed spans are bounded
     /// by the 32-byte path. Debug builds also panic if `height` differs from
     /// the suffix's length.
-    pub fn leaf(&self, height: usize, suffix: &[u8]) -> Hash {
+    pub fn leaf(height: usize, suffix: &[u8]) -> Hash {
         debug_assert_eq!(
             height,
             suffix.len(),
@@ -258,10 +205,10 @@ impl HashKey {
             u8::try_from(suffix.len()).expect("a compressed span fits in one length byte");
         // Successive updates hash the concatenated input without allocating
         // a temporary buffer for the header and suffix.
-        let mut mac = self.0.clone();
-        mac.update(&[LEAF_TAG, height, suffix_len]);
-        mac.update(suffix);
-        Self::truncated(mac)
+        let mut hasher = Sha256::new();
+        hasher.update([LEAF_TAG, height, suffix_len]);
+        hasher.update(suffix);
+        Hash(hasher.finalize().into())
     }
 
     /// Hash `BRANCH_TAG ‖ height ‖ prefix_len ‖ prefix ‖ child_count ‖
@@ -290,16 +237,14 @@ impl HashKey {
     /// the typed tree, whose heights and compressed spans are bounded by the
     /// 32-byte path.
     pub fn branch(
-        &self,
         height: usize,
         prefix: &[u8],
         children: impl IntoIterator<Item = (u8, Hash)>,
     ) -> Hash {
         // A contiguous input lets SHA-256 compress complete blocks directly
-        // from it, rather than copying each field into its block buffer.
-        // `benches/branch_hash.rs` compares this with updates for each field.
-        // The tree's child iterators have exact size hints, so one allocation
-        // holds the prefix and every child record.
+        // from it, rather than copying each field into its block buffer. The
+        // tree's child iterators have exact size hints, so one allocation holds
+        // the prefix and every child record.
         let height = u8::try_from(height).expect("a trie position's height fits in one byte");
         let prefix_len =
             u8::try_from(prefix.len()).expect("a compressed span fits in one length byte");
@@ -335,23 +280,15 @@ impl HashKey {
             "a one-child branch is unrepresentable under the canonical-shape invariant",
         );
         buf[count_at..count_at + 2].copy_from_slice(&count.to_be_bytes());
-        self.of(&buf)
+        Self::of(&buf)
     }
 
     /// The hash of the empty tree: a prefixless branch with no children at the
     /// root's height, `BRANCH_TAG ‖ 32 ‖ 0 ‖ 0u16`.
     #[cfg(any(test, feature = "test-internals"))]
-    pub fn empty_root(&self) -> Hash {
+    pub fn empty_root() -> Hash {
         use super::height::{Height, Root};
-        self.branch(Root::HEIGHT, &[], [])
-    }
-}
-
-/// Redacts the key: its state is a function of the network's secret.
-impl Debug for HashKey {
-    /// Show only the type's name.
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("HashKey(..)")
+        Self::branch(Root::HEIGHT, &[], [])
     }
 }
 

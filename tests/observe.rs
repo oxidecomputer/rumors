@@ -23,6 +23,7 @@ use rumors::observe::{
     Direction, Observer, Role, SessionErrorKind, SessionInfo, SessionKind, SessionObserver,
     SessionOutcome, StreamId, StreamInfo, StreamObserver,
 };
+use rumors::tags::NETWORK_SECRET_TAG;
 use rumors::testing::PipeCapture;
 use rumors::{Connection, Peer, Retire, SessionStats, Version};
 
@@ -236,7 +237,9 @@ fn assert_one_item(bytes: &[u8]) {
 /// items, `Some(index)` for the frames naming logical stream `index`.
 ///
 /// A frame is an untagged array whose first element is its stream index; every
-/// control item is tagged or a text string.
+/// control item is tagged or a text string. A secret item
+/// ([`NETWORK_SECRET_TAG`]) enters with its secret zeroed, as observers receive
+/// it.
 fn by_stream(bytes: &[u8]) -> BTreeMap<Option<u8>, Vec<u8>> {
     let mut streams = BTreeMap::from([(None, Vec::new())]);
     let mut rest = bytes;
@@ -254,13 +257,34 @@ fn by_stream(bytes: &[u8]) -> BTreeMap<Option<u8>, Vec<u8>> {
             }
             _ => None,
         };
-        streams
-            .entry(stream)
-            .or_default()
-            .extend_from_slice(&rest[..len]);
+        let mut raw = rest[..len].to_vec();
+        if let Value::Tag(NETWORK_SECRET_TAG, body) = &item {
+            let Value::Bytes(secret) = body.as_ref() else {
+                panic!("a secret item holds a byte string: {item:?}");
+            };
+            let at = len - secret.len();
+            raw[at..].fill(0);
+        }
+        streams.entry(stream).or_default().extend_from_slice(&raw);
         rest = input;
     }
     streams
+}
+
+/// The network secret a provider's sent bytes carry in their secret item.
+fn sent_secret(bytes: &[u8]) -> Vec<u8> {
+    let mut rest = bytes;
+    while !rest.is_empty() {
+        let item: Value = ciborium::de::from_reader(&mut rest)
+            .unwrap_or_else(|e| panic!("the connection carries whole CBOR items: {e}"));
+        if let Value::Tag(NETWORK_SECRET_TAG, body) = item {
+            let Value::Bytes(secret) = *body else {
+                panic!("a secret item holds a byte string");
+            };
+            return secret;
+        }
+    }
+    panic!("a provider serving a join sends a secret item");
 }
 
 /// Whether one direction's bytes carry any frame.
@@ -476,6 +500,39 @@ proptest! {
             &provider_capture,
             &newcomer_capture,
         );
+    }
+
+    /// No observed item of a join, on either side, contains the network secret
+    /// that the provider's bytes carry, so whatever an observer keeps leaves the
+    /// secret out.
+    #[test]
+    fn join_observations_omit_the_secret(payloads in payloads(), network in network_seed()) {
+        let rec_provider = Arc::new(Recording::default());
+        let rec_newcomer = Arc::new(Recording::default());
+        let provider = seeded(network, Some(&rec_provider), &payloads);
+        let joining = Peer::<Vec<u8>>::builder().observe(rec_newcomer.clone());
+        let (provider_capture, _) = capture_sides(
+            |mut end| async move {
+                provider.gossip_once(&mut end.read, &mut end.write).await.expect("provider gossip");
+            },
+            |mut end| async move {
+                assert!(matches!(joining.join(&mut end.read, &mut end.write).await, rumors::Join::Connected { .. }));
+            },
+        );
+        let secret = sent_secret(&provider_capture.sent);
+        for (side, record) in [
+            ("provider", rec_provider.take_session(SessionKind::Gossip)),
+            ("newcomer", rec_newcomer.take_session(SessionKind::Join)),
+        ] {
+            for stream in record.streams.lock().unwrap().iter() {
+                for item in stream.items.lock().unwrap().iter() {
+                    prop_assert!(
+                        !item.windows(secret.len()).any(|window| window == secret.as_slice()),
+                        "{} observed the secret in {:?}", side, stream.info.id,
+                    );
+                }
+            }
+        }
     }
 
     /// Retirement observes the final reconciliation and handoff on both peers,

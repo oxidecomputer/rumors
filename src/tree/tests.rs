@@ -138,7 +138,7 @@ fn reference_hash(values: &[(Version, Bytes)]) -> Hash {
         if let [(path, _version)] = leaves {
             let mut preimage = vec![LEAF_TAG, height, height];
             preimage.extend_from_slice(&path[depth..]);
-            return keyed(&preimage);
+            return Hash::of(&preimage);
         }
 
         // Two or more distinct sorted paths diverge at the first byte where
@@ -170,7 +170,7 @@ fn reference_hash(values: &[(Version, Bytes)]) -> Hash {
             preimage.push(radix);
             preimage.extend_from_slice(hash.as_bytes());
         }
-        keyed(&preimage)
+        Hash::of(&preimage)
     }
 
     // Level 32 (the value level): every distinct path maps to a leaf; the
@@ -185,16 +185,10 @@ fn reference_hash(values: &[(Version, Bytes)]) -> Hash {
     if leaves.is_empty() {
         // The empty tree: a prefixless branch with no children, at the
         // root's height.
-        return keyed(&[BRANCH_TAG, 32, 0, 0, 0]);
+        return Hash::of(&[BRANCH_TAG, 32, 0, 0, 0]);
     }
 
     hash_at(0, &leaves)
-}
-
-/// The fixture network's keyed hash of `preimage`, the hash every
-/// `Tree::default()` digests its nodes with.
-fn keyed(preimage: &[u8]) -> Hash {
-    NetworkKeys::fixture().hash().of(preimage)
 }
 
 /// An empty tree's root hash must match the reference: the prefixless branch
@@ -357,7 +351,7 @@ proptest! {
             .unwrap_or_default();
         prop_assert_eq!(&canonical_view, &expected_view);
         if let Some(node) = canonical {
-            prop_assert_eq!(*node.hash(direct.hash_key()).as_bytes(), direct.hash());
+            prop_assert_eq!(*node.hash().as_bytes(), direct.hash());
         }
     }
 

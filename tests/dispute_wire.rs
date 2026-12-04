@@ -32,6 +32,10 @@ const COMMON: usize = 2_048;
 /// New messages per side in the smaller calibration fixtures.
 const DIVERGENT: usize = 8_192;
 
+/// Messages a calibration session transfers: each side's new messages cross
+/// once.
+const TRANSFERRED: usize = 2 * DIVERGENT;
+
 /// A byte-string payload that encodes to the 100-byte reference size.
 const REFERENCE_PAYLOAD_LEN: usize = 98;
 
@@ -51,13 +55,13 @@ const REFERENCE_ENCODED_PAYLOAD_BYTES: usize = CBOR_BSTR_HEADER_BYTES + REFERENC
 /// for the minimal cell's corpus).
 const U64_ENCODED_BYTES: usize = 9;
 
-/// The small-record fixture's rounded mean falls one byte below the estimate.
+/// The small-record fixture's rounded mean falls two bytes below the estimate.
 /// Smaller records amortize their shared frame headers over more messages.
-const MINIMAL_CELL_RESIDUAL: usize = 1;
+const MINIMAL_CELL_RESIDUAL: usize = 2;
 
 /// How far, in bytes per message, the large corpus's overhead may sit from the
 /// reference fixture's estimate.
-const TABLE_CORPUS_TOLERANCE: f64 = 3.0;
+const TABLE_CORPUS_TOLERANCE: f64 = 4.0;
 
 /// The network every pinned calibration fixture forks: a pinned mean holds for
 /// one tree shape, and so for one network secret.
@@ -153,7 +157,7 @@ fn dispute_wire_bytes_is_the_reference_record_cost() {
     );
 }
 
-/// Tiny records' rounded mean stays one byte below payload plus the estimate.
+/// Tiny records' rounded mean stays two bytes below payload plus the estimate.
 #[test]
 fn minimal_records_cost_less_than_the_reference_estimate() {
     let implied = implied_bytes_per_message::<u64>(|rng| rng.next_u64());
@@ -187,7 +191,7 @@ fn mid_size_records_match_the_reference_estimate() {
     );
 }
 
-/// A large sample stays within three bytes of the table's overhead estimate.
+/// A large sample stays within four bytes of the table's overhead estimate.
 ///
 /// At 75,000 messages per side, structural costs are sufficiently amortized for
 /// this tolerance while the test remains affordable. The estimate comes from
@@ -229,6 +233,13 @@ divided_proptest! {
     /// Even an already converged pair has nonzero session overhead.
     /// This confirms that the counter includes more than transferred payloads.
     ///
+    /// The overhead also stays under two bytes per transferred message at
+    /// calibration scale, so the pinned means above are dominated by
+    /// per-message costs. A converged session exchanges only its two
+    /// greetings, each listing the root's children: at this scale a full fan
+    /// of 256 entries, each with a 32-byte digest, about 1.2 bytes per
+    /// transferred message in all.
+    ///
     /// The claim holds for every network seed.
     #[test]
     fn counting_connection_sees_a_converged_sessions_greeting(network in network_seed()) {
@@ -245,8 +256,8 @@ divided_proptest! {
             "a converged session still exchanges greetings: a zero count is a dead instrument",
         );
         assert!(
-            total < 2 * DIVERGENT,
-            "converged-session overhead ({total} bytes) exceeds one byte per transferred \
+            total < 2 * TRANSFERRED,
+            "converged-session overhead ({total} bytes) exceeds two bytes per transferred \
              message at calibration scale",
         );
     }

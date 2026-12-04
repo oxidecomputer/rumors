@@ -20,7 +20,7 @@ use crate::{
     tree::{
         mirror::streaming::{byte_set::ByteSet, convert::Convert},
         typed::{
-            ErasedPrefix, Hash, HashKey, Prefix,
+            ErasedPrefix, Hash, Prefix,
             height::{self, Height, S, Z},
         },
     },
@@ -290,14 +290,11 @@ pub trait ErasedNode {
     fn span(&self) -> Span<'_>;
 
     /// The subtree digest used to compare nodes at the same trie position, the
-    /// node's coordinate `at`, under `key`, the hash key of the network whose
-    /// tree holds the node.
+    /// node's coordinate `at`.
     ///
     /// It commits the height of `at`: a node viewed from inside its compressed
-    /// path has a different digest at each level. A backend that caches digests
-    /// fills each cache under one key, the key of the tree the node belongs to,
-    /// which every session passes.
-    fn hash(&self, at: &ErasedPrefix, key: &HashKey) -> Hash;
+    /// path has a different digest at each level.
+    fn hash(&self, at: &ErasedPrefix) -> Hash;
 
     /// The number of live leaves under this node, exact ([`Node::len`]).
     fn len(&self) -> usize;
@@ -318,8 +315,8 @@ pub trait ErasedNode {
     /// ([`Node::grandchild_count`]), for the node at `at`.
     fn grandchild_count(&self, at: &ErasedPrefix) -> usize;
 
-    /// What a listing records of this node at `at`, in one read: its digest
-    /// under `key`, its child count and its grandchild count.
+    /// What a listing records of this node at `at`, in one read: its digest,
+    /// its child count and its grandchild count.
     ///
     /// Each field equals what its own query answers: [`hash`](Self::hash),
     /// [`child_count`](Self::child_count) and
@@ -331,9 +328,9 @@ pub trait ErasedNode {
     /// queries in turn; a backend whose queries each first locate the node's
     /// view at `at`, as the in-memory backend's do, answers all three from one
     /// placement instead.
-    fn summary(&self, at: &ErasedPrefix, key: &HashKey) -> Summary {
+    fn summary(&self, at: &ErasedPrefix) -> Summary {
         Summary {
-            hash: self.hash(at, key),
+            hash: self.hash(at),
             child_count: self.child_count(at),
             grandchildren: self.grandchild_count(at),
         }

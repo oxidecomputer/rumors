@@ -27,7 +27,7 @@ use crate::{
             Backend, ErasedNode, Summary, backend::BoxNodeStream, convert::Convert, ops,
         },
         typed::{
-            self, ErasedPrefix, HashKey, Path, Prefix,
+            self, ErasedPrefix, Path, Prefix,
             height::{self, S, Z},
         },
     },
@@ -119,7 +119,7 @@ proptest! {
         let (theirs_prefix, theirs_node) = theirs.into_iter().next().expect("asserted nonempty");
         prop_assert_eq!(ours_prefix, root);
         prop_assert_eq!(theirs_prefix, root);
-        prop_assert_eq!(ours_node.hash(&HashKey::fixture()), theirs_node.hash(&HashKey::fixture()));
+        prop_assert_eq!(ours_node.hash(), theirs_node.hash());
         prop_assert_eq!(ours_node.len(), theirs_node.len());
         prop_assert_eq!(ours_node.span(), theirs_node.span());
         prop_assert_eq!(ours_node.version_bytes(), theirs_node.version_bytes());
@@ -156,7 +156,7 @@ proptest! {
             ours.into_iter().zip(theirs)
         {
             prop_assert_eq!(ours_prefix, theirs_prefix);
-            prop_assert_eq!(ours_node.hash(&HashKey::fixture()), theirs_node.hash(&HashKey::fixture()));
+            prop_assert_eq!(ours_node.hash(), theirs_node.hash());
             prop_assert_eq!(ours_node.len(), theirs_node.len());
             prop_assert_eq!(ours_node.version_bytes(), theirs_node.version_bytes());
             let walked = leaves_local(ours_prefix, ours_node);
@@ -270,7 +270,7 @@ fn reading_at_a_coordinate_off_the_nodes_path_panics() {
         "one path byte is visible"
     );
     let (parent, _) = at.pop();
-    let _wrong = erased.hash(&parent.push(TOP ^ 1).erase(), &HashKey::fixture());
+    let _wrong = erased.hash(&parent.push(TOP ^ 1).erase());
 }
 
 proptest! {
@@ -281,7 +281,6 @@ proptest! {
     fn the_summary_agrees_with_its_three_queries(
         root in crate::tree::arb::arb_tree_root(0, 1..32),
     ) {
-        let key = HashKey::fixture();
         let root: crate::tree::mirror::streaming::Root<Local> = root.into();
         let mut stack: Vec<(ErasedPrefix, <Local as Backend>::Erased)> = root
             .root
@@ -290,9 +289,9 @@ proptest! {
             .collect();
         while let Some((at, node)) = stack.pop() {
             prop_assert_eq!(
-                node.summary(&at, &key),
+                node.summary(&at),
                 Summary {
-                    hash: node.hash(&at, &key),
+                    hash: node.hash(&at),
                     child_count: node.child_count(&at),
                     grandchildren: node.grandchild_count(&at),
                 }

@@ -31,7 +31,7 @@ use crate::{Batch, Committed, Network, Snapshot, Version};
 use serde::{Serialize, de::DeserializeOwned};
 
 /// The minimum memory budget at the default message-size target
-/// ([`default::TARGET_MESSAGE_SIZE`]): about 36.4 MiB on 64-bit targets.
+/// ([`default::TARGET_MESSAGE_SIZE`]): about 53.6 MiB on 64-bit targets.
 ///
 /// `MemoryBudget::session` clamps the target to what the larger of the
 /// requested budget and this affords, so a session counts at most that larger
@@ -173,15 +173,10 @@ impl SessionSizing {
     pub(crate) fn start(
         self,
         root: tree::Root,
-        keys: Option<Arc<NetworkKeys>>,
     ) -> materialized::Handshaking<Local, materialized::Start> {
         let limits = self.limits();
-        let walk = materialized::Handshaking::start(
-            Local,
-            root.into(),
-            keys,
-            widen(limits.target.bytes()),
-        );
+        let walk =
+            materialized::Handshaking::start(Local, root.into(), widen(limits.target.bytes()));
         #[cfg(any(test, feature = "test-internals"))]
         if self.sync_memory_budget == MemoryBudget::Serial {
             return walk.serial();

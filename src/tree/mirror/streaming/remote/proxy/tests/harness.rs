@@ -890,13 +890,11 @@ where
     let left = budget.apply(Handshaking::start(
         left_backend,
         B::lift(left),
-        Some(crate::network::NetworkKeys::fixture()),
         default::TARGET_MESSAGE_SIZE as u64,
     ));
     let right = budget.apply(Handshaking::start(
         right_backend,
         B::lift(right),
-        Some(crate::network::NetworkKeys::fixture()),
         default::TARGET_MESSAGE_SIZE as u64,
     ));
     let (left_read, left_write) = left_end;

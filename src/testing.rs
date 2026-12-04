@@ -30,7 +30,7 @@ use crate::{
             remote::{self, RunBudget, codec::LeafRun},
         },
         typed::{
-            hash::{HMAC_KEY_LEN, Hash, HashKey, MERKLE_HASH_LEN as TREE_HASH_LEN},
+            hash::{Hash, MERKLE_HASH_LEN as TREE_HASH_LEN},
             height::{Height, Root, Z},
             untyped::{
                 self, census,
@@ -191,7 +191,7 @@ pub const fn grant_bound(unit: ChargeUnit) -> usize {
 pub const COMPLETION_MARKER: [u8; 2] = crate::peer::COMPLETION_MARKER;
 
 /// The fixed width of the preamble that opens every session.
-pub const PREAMBLE_LEN: usize = crate::tree::mirror::preamble::V2_PREAMBLE_LEN;
+pub const PREAMBLE_LEN: usize = crate::tree::mirror::preamble::V3_PREAMBLE_LEN;
 
 /// Bytes each direction of a [`memory_connection`] buffers by default before
 /// its writer waits for its reader.
@@ -241,46 +241,28 @@ pub fn memory_connection(capacity: usize) -> (MemoryEnd, MemoryEnd) {
     )
 }
 
-/// Width of the subtree digests consumed by [`BranchHasher`].
+/// Width of the subtree digests consumed by [`branch_hash`].
 pub const MERKLE_HASH_LEN: usize = TREE_HASH_LEN;
 
-/// Bytes of the raw HMAC key a [`BranchHasher`] takes: one SHA-256 output.
-pub const HASH_KEY_LEN: usize = HMAC_KEY_LEN;
-
-/// The tree hash under a raw key, for hashing branches through the production
-/// preimage builder ([`branch_hash`](Self::branch_hash)).
+/// Hash the branch at `height` with compressed prefix `prefix` over
+/// `children`, given in ascending radix order with their digests, through the
+/// production preimage builder.
 ///
 /// The branch-hashing benchmark uses this test-only entry so it cannot drift
-/// from the implementation whose feeding strategy it measures. As in the tree,
-/// constructing one keys the hash once, and each branch then clones the keyed
-/// state.
-#[derive(Clone, Debug)]
-pub struct BranchHasher(HashKey);
-
-impl BranchHasher {
-    /// Key the tree hash with the raw key `key`.
-    pub fn new(key: &[u8; HASH_KEY_LEN]) -> Self {
-        Self(HashKey::new(key))
-    }
-
-    /// Hash the branch at `height` with compressed prefix `prefix` over
-    /// `children`, given in ascending radix order with their digests.
-    pub fn branch_hash(
-        &self,
-        height: usize,
-        prefix: &[u8],
-        children: impl IntoIterator<Item = (u8, [u8; MERKLE_HASH_LEN])>,
-    ) -> [u8; MERKLE_HASH_LEN] {
-        self.0
-            .branch(
-                height,
-                prefix,
-                children
-                    .into_iter()
-                    .map(|(radix, hash)| (radix, Hash::from(hash))),
-            )
-            .into()
-    }
+/// from the implementation whose feeding strategy it measures.
+pub fn branch_hash(
+    height: usize,
+    prefix: &[u8],
+    children: impl IntoIterator<Item = (u8, [u8; MERKLE_HASH_LEN])>,
+) -> [u8; MERKLE_HASH_LEN] {
+    Hash::branch(
+        height,
+        prefix,
+        children
+            .into_iter()
+            .map(|(radix, hash)| (radix, Hash::from(hash))),
+    )
+    .into()
 }
 
 /// The 32-byte path at which `snapshot`'s network places a message stamped with
@@ -411,12 +393,12 @@ pub fn memo_work_reset() {
 /// `tests/dispute_wire.rs` counts all protocol writes in both directions,
 /// divides by the differing messages, and subtracts their encoded payloads. The
 /// reference fixture has 2,048 shared messages and 8,192 new ones per side. Its
-/// whole-byte mean gives 38; the unrounded mean is about 38.8. Two fully
-/// divergent 75,000-message sets instead average about 36.8, since supplies
+/// whole-byte mean gives 51; the unrounded mean is about 51.0. Two fully
+/// divergent 75,000-message sets instead average about 47.9, since supplies
 /// dominate them and listings, whose entries each carry a grandchild count,
 /// weigh less. These include hashes, versions, framing, and amortized session
 /// setup; none is a fixed header size or a bound on other workloads.
-const DISPUTE_OVERHEAD_BYTES: usize = 38;
+const DISPUTE_OVERHEAD_BYTES: usize = 51;
 
 /// The reference message: a small, round encoded payload size.
 const REFERENCE_RECORD_BYTES: usize = 100;

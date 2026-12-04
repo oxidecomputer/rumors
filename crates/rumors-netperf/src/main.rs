@@ -233,7 +233,7 @@
 //!   recorded with its reason;
 //! - no session failed;
 //! - every side that requested a budget below the library's minimum, about
-//!   36.4 MiB, reports that it ran at that minimum;
+//!   53.6 MiB, reports that it ran at that minimum;
 //! - if the host's TCP limits leave a window smaller than some point keeps in
 //!   flight, at least one rerun with raised limits finished;
 //! - every row records when its preparation and its timed session ran, no timed

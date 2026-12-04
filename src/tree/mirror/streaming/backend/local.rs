@@ -66,13 +66,13 @@ impl ErasedNode for typed::ErasedView {
         self.span()
     }
 
-    /// Read the subtree digest at `at` under `key`: a whole node's memo,
+    /// Read the subtree digest at `at`: a whole node's memo,
     /// computed on first read, or a peeled view's, computed on each read.
     ///
     /// For the session-budget meter, computing it is hashing's own work
     /// ([`Holding::Hashing`]), whichever place's code read it.
-    fn hash(&self, at: &ErasedPrefix, key: &typed::HashKey) -> typed::Hash {
-        Holding::Hashing.create(|| self.at(at).hash(key))
+    fn hash(&self, at: &ErasedPrefix) -> typed::Hash {
+        Holding::Hashing.create(|| self.at(at).hash())
     }
 
     /// Return the stored leaf count.
@@ -97,11 +97,11 @@ impl ErasedNode for typed::ErasedView {
     /// For the session-budget meter, the whole read is hashing's own work
     /// ([`Holding::Hashing`]), as [`hash`](ErasedNode::hash) is: the counts
     /// beside the digest allocate nothing.
-    fn summary(&self, at: &ErasedPrefix, key: &typed::HashKey) -> Summary {
+    fn summary(&self, at: &ErasedPrefix) -> Summary {
         Holding::Hashing.create(|| {
             let view = self.at(at);
             Summary {
-                hash: view.hash(key),
+                hash: view.hash(),
                 child_count: view.child_count(),
                 grandchildren: view.grandchild_count(),
             }

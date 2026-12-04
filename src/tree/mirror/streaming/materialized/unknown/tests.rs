@@ -27,7 +27,7 @@ use crate::{
             materialized::unknown::{unknown, unknown_providing},
         },
         traverse::{Action, act, unknown::Unknown},
-        typed::{self, HashKey, Path, Prefix, height::Root},
+        typed::{self, Path, Prefix, height::Root},
     },
 };
 
@@ -116,8 +116,8 @@ proptest! {
         let streamed = stream_prune(root, &known);
 
         prop_assert_eq!(
-            typed::Node::root_hash(oracle.as_ref(), &typed::HashKey::fixture()),
-            typed::Node::root_hash(streamed.as_ref(), &typed::HashKey::fixture()),
+            typed::Node::root_hash(oracle.as_ref()),
+            typed::Node::root_hash(streamed.as_ref()),
         );
     }
 
@@ -134,8 +134,8 @@ proptest! {
         let streamed = stream_prune(root, &known);
 
         prop_assert_eq!(
-            typed::Node::root_hash(oracle.as_ref(), &typed::HashKey::fixture()),
-            typed::Node::root_hash(streamed.as_ref(), &typed::HashKey::fixture()),
+            typed::Node::root_hash(oracle.as_ref()),
+            typed::Node::root_hash(streamed.as_ref()),
         );
     }
 }
@@ -248,7 +248,7 @@ proptest! {
                 let listed = |children: Vec<(u8, <Local as Backend>::Erased)>| {
                     children
                         .into_iter()
-                        .map(|(radix, child)| (radix, child.hash(&top.push(radix), &HashKey::fixture())))
+                        .map(|(radix, child)| (radix, child.hash(&top.push(radix))))
                         .collect::<Vec<_>>()
                 };
                 let children = match &parent {

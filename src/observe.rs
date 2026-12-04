@@ -148,6 +148,10 @@ pub trait StreamObserver: Send {
     /// This method is provided exactly one CBOR item of the wire protocol, as
     /// sent or received on this handler's logical directed stream.
     ///
+    /// One item differs from its wire bytes: when a peer joins, the item that
+    /// hands it the network's secret reaches both sides' observers with every
+    /// byte of the secret zeroed, so no observation carries the secret.
+    ///
     /// This is invoked synchronously from the session's own tasks, after the
     /// item was handed whole to the write half (sent), which may still buffer
     /// it, or read (received).
@@ -277,7 +281,7 @@ impl Attachment {
     pub(crate) fn begin(&self, kind: SessionKind) -> SessionHandle {
         let info = SessionInfo {
             kind,
-            protocol: Protocol::V2,
+            protocol: Protocol::V3,
         };
         let sessions: Vec<_> = self
             .handlers

@@ -359,7 +359,7 @@ proptest! {
     }
 }
 
-/// The minimum memory budget on the in-memory backend is the "about 36.4 MiB"
+/// The minimum memory budget on the in-memory backend is the "about 53.6 MiB"
 /// its documentation states, on the 64-bit targets the documentation's figures
 /// are measured on.
 #[cfg(target_pointer_width = "64")]
@@ -367,8 +367,8 @@ proptest! {
 fn the_minimum_budget_is_the_documented_figure() {
     const MIB: usize = 1 << 20;
     assert!(
-        (36 * MIB + 3 * MIB / 10..36 * MIB + MIB / 2).contains(&MIN_SYNC_MEMORY_BUDGET),
-        "the minimum budget is {MIN_SYNC_MEMORY_BUDGET} B, not about 36.4 MiB",
+        (53 * MIB + MIB / 2..53 * MIB + 7 * MIB / 10).contains(&MIN_SYNC_MEMORY_BUDGET),
+        "the minimum budget is {MIN_SYNC_MEMORY_BUDGET} B, not about 53.6 MiB",
     );
 }
 
@@ -406,8 +406,8 @@ fn the_target_limit_is_the_documented_figure() {
     );
 }
 
-/// The session's write buffer is the "about 63 KiB" the crate and peer
-/// documentation state.
+/// The session's write buffer is the "about 60 KiB" the transport-call tests'
+/// documentation states.
 ///
 /// Its size follows the wire format's full-fan query frame, not the target's
 /// pointer width, so the figure holds on every target.
@@ -415,8 +415,8 @@ fn the_target_limit_is_the_documented_figure() {
 fn the_write_buffer_is_the_documented_figure() {
     const KIB: usize = 1 << 10;
     assert!(
-        (62 * KIB + KIB / 2..63 * KIB + KIB / 2).contains(&WRITE_BUFFER_BYTES),
-        "the write buffer is {WRITE_BUFFER_BYTES} B, not about 63 KiB",
+        (59 * KIB + KIB / 2..60 * KIB + KIB / 2).contains(&WRITE_BUFFER_BYTES),
+        "the write buffer is {WRITE_BUFFER_BYTES} B, not about 60 KiB",
     );
 }
 

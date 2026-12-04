@@ -5,13 +5,13 @@
 //! ```
 //!
 //! The checksum protects the format version and payload bytes. Both writing and
-//! verification feed their Serde encodings into SHA3-256: the version item,
+//! verification feed their Serde encodings into SHA-256: the version item,
 //! followed by the tagged payload item. Equivalent spellings of the envelope do
 //! not affect integrity. The payload itself is opaque bytes until its hash has
 //! been checked; any change to those bytes changes the checksum input. The
-//! checksum belongs to the stored format, not to the gossip protocol, so it
-//! stays SHA3-256 whichever hash the protocol's paths and digests use: nothing
-//! stored here derives from those.
+//! checksum belongs to the stored format, not to the gossip protocol: nothing
+//! stored here derives from the protocol's paths and digests, so the checksum's
+//! hash can change independently of theirs.
 //!
 //! The payload stores networks newest-first and identities oldest-first, with
 //! one shared write frontier per network. Serde owns the CBOR encoding at both
@@ -19,7 +19,7 @@
 
 use ciborium::tag::Required;
 use serde::{Serialize, de::DeserializeOwned};
-use sha3::{Digest, Sha3_256};
+use sha2::{Digest, Sha256};
 
 use super::error::FormatError;
 use super::record::{NetworkRecord, Record};
@@ -31,9 +31,9 @@ use crate::tree::mirror::cbor::{self, TAG_EMBEDDED_ITEM, TAG_SELF_DESCRIBED};
 /// The format version for stored [`Bookmark`](crate::Bookmark)s.
 ///
 /// Other versions are rejected with [`FormatError::VersionMismatch`].
-pub const BOOKMARK_FORMAT_VERSION: u64 = 8;
+pub const BOOKMARK_FORMAT_VERSION: u64 = 9;
 
-/// Width of the SHA3-256 integrity hash, in bytes.
+/// Width of the SHA-256 integrity hash, in bytes.
 const HASH_LEN: usize = 32;
 
 /// The envelope's version, integrity digest, and embedded record bytes.
@@ -42,7 +42,7 @@ type Envelope =
 
 /// Hash the version and payload values using their normal Serde encodings.
 fn checksum(version: u64, payload: &[u8]) -> [u8; HASH_LEN] {
-    let mut hash = Sha3_256::new();
+    let mut hash = Sha256::new();
     hash.update(to_vec(&version));
     hash.update(to_vec(&Required::<_, TAG_EMBEDDED_ITEM>(Bytes(payload))));
     hash.finalize().into()

@@ -1,6 +1,6 @@
 //! Full-stack sessions exercising the greeting-carried opening listing.
 //!
-//! The V2 greeting carries each side's root-fan listing so the elected
+//! The V3 greeting carries each side's root-fan listing so the elected
 //! responder answers the opening question without a dedicated wire hop. These
 //! sessions pin what that design bought: both election directions consume a
 //! carried listing correctly, an empty carried listing means "send everything",

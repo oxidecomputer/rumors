@@ -2,14 +2,14 @@ use proptest::prelude::*;
 use tokio::io::{duplex, split};
 
 use super::{
-    Counterparty, Error, Intent, Preamble, PreambleDefect, Staged, V2_PREAMBLE_LEN, V2_PREFIX,
+    Counterparty, Error, Intent, Preamble, PreambleDefect, Staged, V3_PREAMBLE_LEN, V3_PREFIX,
     preamble,
 };
 use crate::network::NETWORK_BYTES;
 use crate::observe::SessionHandle;
 use crate::{Network, Protocol};
 
-/// Construct a fully received V2 preamble with one caller-selected raw byte in
+/// Construct a fully received V3 preamble with one caller-selected raw byte in
 /// the intent item's place.
 fn staged(network: Network, intent: u8) -> Staged {
     let encoded = Preamble {
@@ -19,12 +19,12 @@ fn staged(network: Network, intent: u8) -> Staged {
     .encode();
     let mut staged = Staged::new();
     staged.buf[..encoded.len()].copy_from_slice(&encoded);
-    staged.buf[V2_PREAMBLE_LEN - 1] = intent;
-    staged.filled = V2_PREAMBLE_LEN;
+    staged.buf[V3_PREAMBLE_LEN - 1] = intent;
+    staged.filled = V3_PREAMBLE_LEN;
     staged
 }
 
-/// The V2 preamble's pinned prefix literal is exactly what the head writers
+/// The V3 preamble's pinned prefix literal is exactly what the head writers
 /// render for the self-described tag, the four-item array, and the text
 /// `"rumors"`: the validation constant cannot drift from the encoder.
 #[test]
@@ -35,7 +35,7 @@ fn prefix_matches_the_writers() {
     cbor::write_head(&mut prefix, MAJOR_ARRAY, 4);
     cbor::write_head(&mut prefix, MAJOR_TEXT, "rumors".len() as u64);
     prefix.extend_from_slice(b"rumors");
-    assert_eq!(prefix, V2_PREFIX);
+    assert_eq!(prefix, V3_PREFIX);
 }
 
 /// Both sides exchange the shared preamble over a one-byte transport without
@@ -60,7 +60,6 @@ fn fragmented_exchange_is_symmetric() {
             preamble(
                 left,
                 Intent::Remain,
-                &[],
                 &mut left_staged,
                 &mut left_read,
                 &mut left_write,
@@ -69,7 +68,6 @@ fn fragmented_exchange_is_symmetric() {
             preamble(
                 right,
                 Intent::Retire,
-                &[],
                 &mut right_staged,
                 &mut right_read,
                 &mut right_write,
@@ -94,43 +92,34 @@ fn fragmented_exchange_is_symmetric() {
     );
 }
 
-/// A joining peer's preamble carries its key item after it: the exchange
-/// returns the item whole, and a stream that ends anywhere inside it is a read
-/// failure for a truncated stream, never a hang.
+/// A joining peer's preamble is the whole of its opening: the exchange returns
+/// [`Counterparty::Joining`] and leaves every byte after the preamble unread,
+/// for the session that follows.
 #[test]
-fn a_join_preamble_brings_its_key_item() {
-    let joining = crate::tree::mirror::secret::Joining::new();
-    let item = joining.item();
+fn a_join_preamble_is_read_alone() {
+    const AFTER: &[u8] = b"the session's next bytes";
     let mut stream = Preamble {
         network: Network::JOINING,
         intent: Intent::Remain,
     }
     .encode();
-    stream.extend_from_slice(&item);
-    let exchange = |bytes: &[u8]| {
-        let mut staged = Staged::new();
-        let mut reader = bytes;
-        pollster::block_on(preamble(
-            Network::from_bytes([1; NETWORK_BYTES]),
-            Intent::Remain,
-            &[],
-            &mut staged,
-            &mut reader,
-            &mut tokio::io::sink(),
-            &SessionHandle::default(),
-        ))
-    };
-    let seen = exchange(&stream).expect("a whole opening exchanges");
-    assert_eq!(seen, Counterparty::Joining(item));
-    for cut in V2_PREAMBLE_LEN..stream.len() {
-        assert!(
-            matches!(
-                exchange(&stream[..cut]),
-                Err(Error::Io { ref source, .. }) if source.kind() == std::io::ErrorKind::UnexpectedEof
-            ),
-            "a key item cut after {cut} bytes is a truncated read",
-        );
-    }
+    stream.extend_from_slice(AFTER);
+    let mut staged = Staged::new();
+    let mut reader = stream.as_slice();
+    let seen = pollster::block_on(preamble(
+        Network::from_bytes([1; NETWORK_BYTES]),
+        Intent::Remain,
+        &mut staged,
+        &mut reader,
+        &mut tokio::io::sink(),
+        &SessionHandle::default(),
+    ))
+    .expect("a whole opening exchanges");
+    assert_eq!(seen, Counterparty::Joining);
+    assert_eq!(
+        reader, AFTER,
+        "the exchange reads nothing past the preamble"
+    );
 }
 
 /// Intent decoding is exhaustive over the raw byte in the intent item's place.
@@ -182,7 +171,6 @@ fn every_truncation_boundary_is_typed() {
         let result = pollster::block_on(preamble(
             network,
             Intent::Remain,
-            &[],
             &mut staged,
             &mut reader,
             &mut writer,
@@ -234,7 +222,7 @@ fn magic_mismatch_is_diagnosed_first() {
 #[test]
 fn version_mismatch_is_diagnosed_before_intent() {
     let mut wrong = staged(Network::from_bytes([1; NETWORK_BYTES]), 0xFF);
-    wrong.buf[V2_PREFIX.len()] = 0x07;
+    wrong.buf[V3_PREFIX.len()] = 0x07;
 
     let result = wrong.validate();
     assert!(
@@ -242,7 +230,7 @@ fn version_mismatch_is_diagnosed_before_intent() {
             result,
             Err(Error::VersionMismatch {
                 remote_version: 7,
-                local_protocol: Protocol::V2,
+                local_protocol: Protocol::V3,
             }),
         ),
         "expected the version's rejection",
@@ -250,7 +238,7 @@ fn version_mismatch_is_diagnosed_before_intent() {
 }
 
 proptest! {
-    /// Any complete V2 preamble whose fields are canonically spelled
+    /// Any complete V3 preamble whose fields are canonically spelled
     /// decodes exactly as the field-by-field oracle predicts.
     ///
     /// The prediction: an error naming the first invalid field in
@@ -258,13 +246,13 @@ proptest! {
     #[test]
     fn arbitrary_preamble_decodes_by_the_oracle(
         magic_valid in prop_oneof![Just(true), any::<bool>()],
-        version in prop_oneof![Just(Protocol::V2 as u8), 0_u8..=0x17],
+        version in prop_oneof![Just(Protocol::V3 as u8), 0_u8..=0x17],
         network in any::<[u8; NETWORK_BYTES]>(),
         intent in prop_oneof![0_u8..=3, 0_u8..=0x17],
     ) {
-        let mut bytes = Vec::with_capacity(V2_PREAMBLE_LEN);
+        let mut bytes = Vec::with_capacity(V3_PREAMBLE_LEN);
         if magic_valid {
-            bytes.extend_from_slice(&V2_PREFIX);
+            bytes.extend_from_slice(&V3_PREFIX);
         } else {
             bytes.extend_from_slice(b"SROMURxxxxx");
         }
@@ -273,11 +261,11 @@ proptest! {
         bytes.extend_from_slice(&network);
         bytes.push(intent);
 
-        let bytes: [u8; V2_PREAMBLE_LEN] = bytes.try_into().expect("fixed preamble width");
+        let bytes: [u8; V3_PREAMBLE_LEN] = bytes.try_into().expect("fixed preamble width");
         let result = Preamble::decode(&bytes);
         let as_oracle = if !magic_valid {
             matches!(&result, Err(Error::MagicMismatch { remote_magic }) if remote_magic == b"SROMUR")
-        } else if version != Protocol::V2 as u8 {
+        } else if version != Protocol::V3 as u8 {
             matches!(
                 &result,
                 Err(Error::VersionMismatch { remote_version, .. })
@@ -305,27 +293,27 @@ proptest! {
     /// instead of almost always stopping at the magic prefix.
     #[test]
     fn arbitrary_bytes_never_panic(bytes in prop_oneof![
-        1 => any::<[u8; V2_PREAMBLE_LEN]>(),
-        4 => any::<[u8; V2_PREAMBLE_LEN - V2_PREFIX.len()]>().prop_map(|tail| {
-            let mut bytes = [0; V2_PREAMBLE_LEN];
-            bytes[..V2_PREFIX.len()].copy_from_slice(&V2_PREFIX);
-            bytes[V2_PREFIX.len()..].copy_from_slice(&tail);
+        1 => any::<[u8; V3_PREAMBLE_LEN]>(),
+        4 => any::<[u8; V3_PREAMBLE_LEN - V3_PREFIX.len()]>().prop_map(|tail| {
+            let mut bytes = [0; V3_PREAMBLE_LEN];
+            bytes[..V3_PREFIX.len()].copy_from_slice(&V3_PREFIX);
+            bytes[V3_PREFIX.len()..].copy_from_slice(&tail);
             bytes
         }),
-        4 => any::<[u8; V2_PREAMBLE_LEN - V2_PREFIX.len() - 1]>().prop_map(|tail| {
-            let mut bytes = [0; V2_PREAMBLE_LEN];
-            bytes[..V2_PREFIX.len()].copy_from_slice(&V2_PREFIX);
-            bytes[V2_PREFIX.len()] = Protocol::V2 as u8;
-            bytes[V2_PREFIX.len() + 1..].copy_from_slice(&tail);
+        4 => any::<[u8; V3_PREAMBLE_LEN - V3_PREFIX.len() - 1]>().prop_map(|tail| {
+            let mut bytes = [0; V3_PREAMBLE_LEN];
+            bytes[..V3_PREFIX.len()].copy_from_slice(&V3_PREFIX);
+            bytes[V3_PREFIX.len()] = Protocol::V3 as u8;
+            bytes[V3_PREFIX.len() + 1..].copy_from_slice(&tail);
             bytes
         }),
         4 => (any::<[u8; NETWORK_BYTES]>(), any::<u8>()).prop_map(|(network, intent)| {
-            let mut bytes = [0; V2_PREAMBLE_LEN];
-            bytes[..V2_PREFIX.len()].copy_from_slice(&V2_PREFIX);
-            bytes[V2_PREFIX.len()] = Protocol::V2 as u8;
-            bytes[V2_PREFIX.len() + 1] = 0x50;
-            bytes[V2_PREFIX.len() + 2..V2_PREAMBLE_LEN - 1].copy_from_slice(&network);
-            bytes[V2_PREAMBLE_LEN - 1] = intent;
+            let mut bytes = [0; V3_PREAMBLE_LEN];
+            bytes[..V3_PREFIX.len()].copy_from_slice(&V3_PREFIX);
+            bytes[V3_PREFIX.len()] = Protocol::V3 as u8;
+            bytes[V3_PREFIX.len() + 1] = 0x50;
+            bytes[V3_PREFIX.len() + 2..V3_PREAMBLE_LEN - 1].copy_from_slice(&network);
+            bytes[V3_PREAMBLE_LEN - 1] = intent;
             bytes
         }),
     ]) {
@@ -359,7 +347,7 @@ fn version_item_wrong_major_is_the_version_defect() {
     // 0x38: a two-byte negative-int head; its argument byte (the network
     // head behind it) parses, so the head is well-formed but the wrong
     // major type.
-    wrong.buf[V2_PREFIX.len()] = 0x38;
+    wrong.buf[V3_PREFIX.len()] = 0x38;
     let result = wrong.validate();
     assert!(
         matches!(
@@ -374,13 +362,13 @@ fn version_item_wrong_major_is_the_version_defect() {
 
 /// A widened spelling of the correct version value is the typed version defect.
 ///
-/// The wire admits one spelling per value, so `0x18 0x02` (a two-byte head for
-/// 2) is rejected as non-canonical before its value is compared against the
+/// The wire admits one spelling per value, so `0x18 0x03` (a two-byte head for
+/// 3) is rejected as non-canonical before its value is compared against the
 /// dialect.
 #[test]
 fn widened_version_spelling_is_the_version_defect() {
     let mut wrong = staged(Network::from_bytes([1; NETWORK_BYTES]), 0);
-    wrong.buf[V2_PREFIX.len()..V2_PREFIX.len() + 2].copy_from_slice(&[0x18, 0x02]);
+    wrong.buf[V3_PREFIX.len()..V3_PREFIX.len() + 2].copy_from_slice(&[0x18, 0x03]);
     let result = wrong.validate();
     assert!(
         matches!(
@@ -399,7 +387,7 @@ fn widened_version_spelling_is_the_version_defect() {
 #[test]
 fn network_item_wrong_length_is_the_network_defect() {
     let mut wrong = staged(Network::from_bytes([1; NETWORK_BYTES]), 0);
-    wrong.buf[V2_PREFIX.len() + 1] = 0x51;
+    wrong.buf[V3_PREFIX.len() + 1] = 0x51;
     let result = wrong.validate();
     assert!(
         matches!(

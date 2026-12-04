@@ -173,11 +173,11 @@ fn check(expected: &[Cell]) -> Vec<Cell> {
 #[test]
 fn small_reconciliation_cost_at_documented_shared_sizes() {
     let measured = check(&[
-        Cell::new(Shape::new(0, 1, 1, 0, 0), 193, 189),
-        Cell::new(Shape::new(100, 1, 1, 0, 0), 1_975, 2_014),
-        Cell::new(Shape::new(1_000, 1, 1, 0, 0), 5_489, 5_729),
-        Cell::new(Shape::new(10_000, 1, 1, 0, 0), 5_913, 7_518),
-        Cell::new(Shape::new(65_536, 1, 1, 0, 0), 6_059, 12_514),
+        Cell::new(Shape::new(0, 1, 1, 0, 0), 210, 206),
+        Cell::new(Shape::new(100, 1, 1, 0, 0), 3_437, 3_476),
+        Cell::new(Shape::new(1_000, 1, 1, 0, 0), 9_790, 10_200),
+        Cell::new(Shape::new(10_000, 1, 1, 0, 0), 10_299, 13_230),
+        Cell::new(Shape::new(65_536, 1, 1, 0, 0), 10_462, 22_187),
     ]);
     assert!(
         measured
@@ -192,10 +192,10 @@ fn small_reconciliation_cost_at_documented_shared_sizes() {
 #[test]
 fn insertion_batches_reduce_cost_per_change() {
     let measured = check(&[
-        Cell::new(Shape::new(10_000, 1, 1, 0, 0), 5_913, 7_518),
-        Cell::new(Shape::new(10_000, 10, 10, 0, 0), 6_718, 20_581),
-        Cell::new(Shape::new(10_000, 100, 100, 0, 0), 14_113, 113_414),
-        Cell::new(Shape::new(10_000, 1_000, 1_000, 0, 0), 49_192, 240_844),
+        Cell::new(Shape::new(10_000, 1, 1, 0, 0), 10_299, 13_230),
+        Cell::new(Shape::new(10_000, 10, 10, 0, 0), 11_104, 36_697),
+        Cell::new(Shape::new(10_000, 100, 100, 0, 0), 19_332, 202_953),
+        Cell::new(Shape::new(10_000, 1_000, 1_000, 0, 0), 61_568, 417_321),
     ]);
     assert!(
         measured
@@ -210,10 +210,10 @@ fn insertion_batches_reduce_cost_per_change() {
 #[test]
 fn redaction_batches_reduce_cost_per_change() {
     let measured = check(&[
-        Cell::new(Shape::new(10_000, 0, 0, 1, 0), 5_810, 6_611),
-        Cell::new(Shape::new(10_000, 0, 0, 10, 0), 6_206, 13_441),
-        Cell::new(Shape::new(10_000, 0, 0, 100, 0), 9_456, 74_542),
-        Cell::new(Shape::new(10_000, 0, 0, 1_000, 0), 20_330, 201_277),
+        Cell::new(Shape::new(10_000, 0, 0, 1, 0), 10_162, 11_609),
+        Cell::new(Shape::new(10_000, 0, 0, 10, 0), 10_592, 23_930),
+        Cell::new(Shape::new(10_000, 0, 0, 100, 0), 14_012, 134_178),
+        Cell::new(Shape::new(10_000, 0, 0, 1_000, 0), 26_926, 361_145),
     ]);
     assert!(
         measured
@@ -228,9 +228,9 @@ fn redaction_batches_reduce_cost_per_change() {
 #[test]
 fn mixed_changes_have_stable_directional_costs() {
     check(&[
-        Cell::new(Shape::new(10_000, 1, 0, 0, 1), 7_183, 5_868),
-        Cell::new(Shape::new(10_000, 100, 0, 0, 100), 116_073, 12_085),
-        Cell::new(Shape::new(10_000, 1_000, 0, 0, 1_000), 242_744, 26_420),
+        Cell::new(Shape::new(10_000, 1, 0, 0, 1), 12_623, 10_237),
+        Cell::new(Shape::new(10_000, 100, 0, 0, 100), 207_601, 16_981),
+        Cell::new(Shape::new(10_000, 1_000, 0, 0, 1_000), 419_170, 35_447),
     ]);
 }
 

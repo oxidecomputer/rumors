@@ -7,13 +7,18 @@ role: Responder
 control item 0 (30 bytes) / preamble /
 55799_1([
     "rumors",
-    2,
+    3,
     h'85075c6362fdf6d4e12c2575ea5bcd04',
     0,
 ])
-control item 1 (140 bytes) / greeting /
+control item 1 (157 bytes) / greeting /
 24_0(<<{
-    "listing": {140_0: [h'2fd8b36399c79634d44ec3417b73cfb9', 0]},
+    "listing": {
+        140_0: [
+            h'73be69bf15dfd544010051785e7d190a7f01859c44deedd5dee17958f5a30165',
+            0,
+        ],
+    },
     "set_len": 1,
     "version": 53846_1(h'4950'),
     "grandchildren": 1,
@@ -34,13 +39,18 @@ role: Initiator
 control item 0 (30 bytes) / preamble /
 55799_1([
     "rumors",
-    2,
+    3,
     h'85075c6362fdf6d4e12c2575ea5bcd04',
     0,
 ])
-control item 1 (140 bytes) / greeting /
+control item 1 (157 bytes) / greeting /
 24_0(<<{
-    "listing": {140_0: [h'2fd8b36399c79634d44ec3417b73cfb9', 0]},
+    "listing": {
+        140_0: [
+            h'73be69bf15dfd544010051785e7d190a7f01859c44deedd5dee17958f5a30165',
+            0,
+        ],
+    },
     "set_len": 1,
     "version": 53846_1(h'5dc0'),
     "grandchildren": 1,

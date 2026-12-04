@@ -4,7 +4,9 @@
 //! [`rumors_testkit::bench::slowdown`]: the profile estimate, which stretches
 //! each moment of the unlimited session by how far its memory exceeds the
 //! budget, where the unlimited sessions recorded their profiles, and the
-//! analytic lower estimate otherwise.
+//! analytic lower estimate, which paces the bytes questions keep at one round
+//! trip each. Neither bounds the measured curves; the `figure` function in
+//! `report` says where each errs.
 //!
 //! Every session is deterministic: the link model's clock counts byte-times and
 //! advances only when both peers wait, so on one platform each point is an
@@ -15,15 +17,20 @@
 //!
 //! - `simulate` runs the grid and appends one JSON document per session to its
 //!   output file. For each pair and link it first runs the session with an
-//!   unlimited budget, which reads the budget no smaller one beats (`Λ`, the
-//!   largest excess either side's ledger holds: what its kinds and depths of
-//!   unit hold beyond their bounds), then a ladder of budgets from `Λ` down to
+//!   unlimited budget, which reads the session's no-cost point: the larger of
+//!   `Λ`, the largest excess either side's ledger holds (what its kinds and
+//!   depths of unit hold beyond their bounds), and the share peak, the largest
+//!   sum an invitation share check weighs. At a ledger budget of the no-cost
+//!   point the session runs as the unlimited one does, event for event; below
+//!   `Λ` or below the share peak some unit waits. It then runs a ladder of
+//!   budgets from the no-cost point down to
 //!   [`MIN_SYNC_MEMORY_BUDGET`](rumors::testing::MIN_SYNC_MEMORY_BUDGET), the least
 //!   budget the public setter runs a session on, each run beside the floor and
-//!   session allowances every memory budget sets aside, since `Λ` and the rungs
-//!   below it are what a ledger admits work against. Explicit budgets run as
-//!   given, below the minimum included, so analysis can probe the regime the
-//!   setter rules out. A rerun with the same output file skips every session
+//!   session allowances every memory budget sets aside, since the rungs are
+//!   what a ledger admits work against, and every power-of-two memory budget
+//!   from the minimum up to the default. Explicit budgets run as given, below
+//!   the minimum included, so analysis can probe the regime the setter rules
+//!   out. A rerun with the same output file skips every session
 //!   the file already holds. Every unlimited session records each side's
 //!   budget-counted bytes over time, its profile, which the profile estimate
 //!   reads; with `--detail`, every session records its profile, each wait for
@@ -91,24 +98,22 @@ enum Command {
         /// Sessions to run at once.
         #[arg(long, default_value_t = 16)]
         jobs: usize,
-        /// Run only each pair's unlimited session, which reads `Λ`.
+        /// Run only each pair's unlimited session, which reads its no-cost
+        /// point.
         #[arg(long)]
         unlimited_only: bool,
-        /// Rungs per halving in the ladder below `Λ`; zero runs only the
-        /// ladder's candidates, the powers of two below `Λ`.
+        /// Rungs per halving in the ladder below the no-cost point; zero runs
+        /// only the no-cost point, the minimum, and the power-of-two
+        /// candidates.
         #[arg(long, default_value_t = 4)]
         steps_per_octave: u32,
-        /// Halvings the ladder spans below `Λ`.
+        /// Halvings the ladder spans below the no-cost point.
         #[arg(long, default_value_t = 10)]
         octaves: u32,
         /// Leave out the minimum's rung, `MIN_SYNC_MEMORY_BUDGET`, where the
         /// ladder starts.
         #[arg(long)]
         no_minimum: bool,
-        /// The smallest power of two to run among the ladder's candidates, in
-        /// bytes beside the floor and session allowances.
-        #[arg(long, default_value_t = grid::SMALLEST_CANDIDATE)]
-        smallest_candidate: u64,
         /// Run exactly these memory budgets, in bytes, instead of the ladder,
         /// below the minimum included; the unlimited session runs first unless
         /// the output holds it.
@@ -205,7 +210,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             steps_per_octave,
             octaves,
             no_minimum,
-            smallest_candidate,
             budgets,
             message_bytes,
             detail,
@@ -214,7 +218,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 steps_per_octave,
                 octaves,
                 minimum: !no_minimum,
-                smallest_candidate,
                 explicit: budgets,
             });
             simulate::run(

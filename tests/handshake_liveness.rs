@@ -394,7 +394,7 @@ async fn mutual_retire_session(network: NetworkSeed) {
 divided_proptest! {
     #![divisor(FLEET_DIVISOR)]
 
-    /// A V2 session between converged seasoned replicas stays live and
+    /// A V3 session between converged seasoned replicas stays live and
     /// re-converges over a one-byte-window connection.
     ///
     /// The claim holds for every network seed.
@@ -403,7 +403,7 @@ divided_proptest! {
         block_on(converged_session(network));
     }
 
-    /// A divergent V2 gossip session stays live over a one-byte-window connection and
+    /// A divergent V3 gossip session stays live over a one-byte-window connection and
     /// converges both replicas.
     ///
     /// The claim holds for every network seed.
@@ -434,7 +434,7 @@ divided_proptest! {
         block_on(divergent_session(network, BudgetChoice::Serial, BudgetChoice::Default));
     }
 
-    /// A V2 session whose initiator supplies bulk root children stays live
+    /// A V3 session whose initiator supplies bulk root children stays live
     /// over a one-byte-window connection and converges both replicas.
     ///
     /// The claim holds for every network seed.
@@ -443,7 +443,7 @@ divided_proptest! {
         block_on(bulk_initiator_session(network));
     }
 
-    /// A V2 session between an empty replica and a seasoned one — maximally
+    /// A V3 session between an empty replica and a seasoned one — maximally
     /// asymmetric greetings — stays live over a one-byte-window connection.
     ///
     /// The claim holds for every network seed.
@@ -452,7 +452,7 @@ divided_proptest! {
         block_on(empty_meets_populated_session(network));
     }
 
-    /// A V2 join served by a seasoned provider stays live over a
+    /// A V3 join served by a seasoned provider stays live over a
     /// one-byte-window connection, tree and party donation included.
     ///
     /// The claim holds for every network seed.
@@ -461,7 +461,7 @@ divided_proptest! {
         block_on(join_session(network));
     }
 
-    /// A V2 retirement of a divergent seasoned replica stays live over a
+    /// A V3 retirement of a divergent seasoned replica stays live over a
     /// one-byte-window connection and loses none of the retiree's content.
     ///
     /// The claim holds for every network seed.
@@ -471,7 +471,7 @@ divided_proptest! {
     }
 }
 
-/// A mutual V2 join bails cleanly on both sides over a one-byte-window
+/// A mutual V3 join bails cleanly on both sides over a one-byte-window
 /// connection, its fixed-width greeting exchange included.
 #[test]
 fn mutual_join() {
@@ -481,7 +481,7 @@ fn mutual_join() {
 divided_proptest! {
     #![divisor(FLEET_DIVISOR)]
 
-    /// A V2 retirement into a joiner stays live over a one-byte-window
+    /// A V3 retirement into a joiner stays live over a one-byte-window
     /// connection and hands the newcomer the retiree's exact content.
     ///
     /// The claim holds for every network seed.
@@ -490,7 +490,7 @@ divided_proptest! {
         block_on(retire_into_joiner_session(network));
     }
 
-    /// A mutual V2 retirement early-outs cleanly over a one-byte-window connection,
+    /// A mutual V3 retirement early-outs cleanly over a one-byte-window connection,
     /// declining both sides.
     ///
     /// The claim holds for every network seed.

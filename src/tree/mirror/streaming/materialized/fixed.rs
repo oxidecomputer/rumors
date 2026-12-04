@@ -100,7 +100,7 @@ pub(crate) const fn working_buffers<B: Backend<Node<Z>: Leaf>>() -> usize {
 /// preimages are the in-memory backend's, the one every session the public API
 /// runs uses.
 ///
-/// On the in-memory backend on 64-bit targets that is about 7 MiB, most of it
+/// On the in-memory backend on 64-bit targets that is about 7.5 MiB, most of it
 /// the open spines of one supplied subtree per logical stream.
 pub(crate) const fn fixed_allowance<B: Backend<Node<Z>: Leaf>>() -> usize {
     decode_ahead_bytes::<B::Node<Z>>()

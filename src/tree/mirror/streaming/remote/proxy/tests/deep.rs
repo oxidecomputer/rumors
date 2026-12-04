@@ -524,13 +524,11 @@ impl Session {
                 let left = self.budget.apply(Handshaking::start(
                     Local,
                     Root::from(left),
-                    Some(crate::network::NetworkKeys::fixture()),
                     self.target as u64,
                 ));
                 let right = self.budget.apply(Handshaking::start(
                     Local,
                     Root::from(right),
-                    Some(crate::network::NetworkKeys::fixture()),
                     self.target as u64,
                 ));
                 let left_proxy = RemoteHandshaking::start(

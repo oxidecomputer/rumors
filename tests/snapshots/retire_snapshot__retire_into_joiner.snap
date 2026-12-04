@@ -7,13 +7,11 @@ role: Initiator
 control item 0 (30 bytes) / preamble /
 55799_1([
     "rumors",
-    2,
+    3,
     h'00000000000000000000000000000000',
     0,
 ])
-control item 1 (70 bytes) / joining key /
-/ contents drawn fresh each session; not rendered /
-control item 2 (118 bytes) / greeting /
+control item 1 (118 bytes) / greeting /
 24_0(<<{
     "listing": {},
     "set_len": 0,
@@ -23,7 +21,7 @@ control item 2 (118 bytes) / greeting /
     "message_depth_limit": 256_1,
     "target_message_size": 262144_2,
 }>>)
-control item 3 (2 bytes) / epilogue /
+control item 2 (2 bytes) / epilogue /
 "."
 
 direction B -> A
@@ -31,17 +29,23 @@ role: Responder
 control item 0 (30 bytes) / preamble /
 55799_1([
     "rumors",
-    2,
+    3,
     h'85075c6362fdf6d4e12c2575ea5bcd04',
     1,
 ])
-control item 1 (102 bytes) / sealed network secret /
-/ contents drawn fresh each session; not rendered /
-control item 2 (161 bytes) / greeting /
+control item 1 (20 bytes) / network secret /
+53848_1(h'00000000000000000000000000000000')
+control item 2 (195 bytes) / greeting /
 24_0(<<{
     "listing": {
-        125_0: [h'b4e25c41792894533601b1374b461284', 0],
-        250_0: [h'0c72a75eaf6b3e92221df258f74cca82', 0],
+        125_0: [
+            h'ca875b7764fdc4b77b0705091b938feee5d9edb27ed8282f38a40828725ba78e',
+            0,
+        ],
+        250_0: [
+            h'2c902a97a2be103f3a3bc780e59b64a9937a9f9374172f536a575d1c5852df14',
+            0,
+        ],
     },
     "set_len": 2,
     "version": 53846_1(h'72c0'),

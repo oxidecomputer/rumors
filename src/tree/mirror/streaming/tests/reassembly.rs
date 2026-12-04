@@ -100,7 +100,7 @@ proptest! {
 /// serves it.
 fn warmed(root: Root) -> Root {
     if let Some(node) = &root.node {
-        node.hash(&crate::tree::typed::HashKey::fixture());
+        node.hash();
         node.version_bytes();
     }
     root

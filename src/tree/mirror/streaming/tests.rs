@@ -233,13 +233,11 @@ impl LocalSession {
         let mut client = budget.apply(Handshaking::start(
             Local,
             client.into(),
-            Some(crate::network::NetworkKeys::fixture()),
             default::TARGET_MESSAGE_SIZE as u64,
         ));
         let mut server = budget.apply(Handshaking::start(
             Local,
             server.into(),
-            Some(crate::network::NetworkKeys::fixture()),
             default::TARGET_MESSAGE_SIZE as u64,
         ));
         if let Some((client_recorder, server_recorder)) = &recorders {
@@ -334,13 +332,7 @@ impl Outcome {
 /// It serves the sites that hold the undriven session: the ones that wrap it in
 /// a fault or failure decorator, and the ones that poll it themselves.
 fn serial_start(root: Root) -> Handshaking<Local, Start> {
-    Handshaking::start(
-        Local,
-        root.into(),
-        Some(crate::network::NetworkKeys::fixture()),
-        default::TARGET_MESSAGE_SIZE as u64,
-    )
-    .serial()
+    Handshaking::start(Local, root.into(), default::TARGET_MESSAGE_SIZE as u64).serial()
 }
 
 /// Reconcile `a` and `b` through the streaming local backend, returning both
