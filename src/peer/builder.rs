@@ -540,15 +540,16 @@ impl<T: Serialize + DeserializeOwned + Eq + Send + Sync + 'static, B: Bookmark> 
     /// should join the same gossip network through [`Peer::join`].
     ///
     /// This reads the bookmark's stored record without writing to it, so a
-    /// failure to read or decode the record is reported here, before the peer
-    /// gossips.
+    /// failure to load the record is reported here, before the peer gossips.
     ///
     /// # Errors
     ///
-    /// If the stored record cannot be read or decoded, this returns the
-    /// original peer, unchanged and without a bookmark attached, in the
-    /// [`Unbookmarked`] error. It is safe to retry attaching the bookmark in
-    /// case of transient failures.
+    /// If the stored record cannot be read, or cannot be decoded (and the
+    /// bookmark's [`on_bad_format`](crate::Bookmark::on_bad_format) rejects the
+    /// bad format rather than issuing an overwrite), this returns the original
+    /// peer, unchanged and without a bookmark attached, in the [`Unbookmarked`]
+    /// error. It is safe to retry attaching the bookmark in case of transient
+    /// failures.
     ///
     /// # Panics
     ///
