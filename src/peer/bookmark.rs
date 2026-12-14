@@ -1,4 +1,5 @@
-//! Attach bookmark storage to a peer and preserve the peer on failure.
+//! Attach bookmark storage to a peer, and preserve the peer or its builder
+//! when the storage fails.
 
 use std::fmt;
 
@@ -7,6 +8,7 @@ use crate::bookmark::{
 };
 
 use super::Replica;
+use super::builder::PeerBuilder;
 use crate::Peer;
 
 /// The result of failing to attach a [`Bookmark`], with the [`Peer`] returned
@@ -59,6 +61,66 @@ impl<T: Send + Sync + 'static, B: MaybeBookmark> Unbookmarked<T, B> {
     /// Proceed without a bookmark.
     pub fn continue_unbookmarked(self) -> Peer<T> {
         Peer::new(self.peer)
+    }
+}
+
+/// The result of failing to load a [`Bookmark`] before joining.
+///
+/// [`PeerBuilder::join`] returns this error inside
+/// [`Join::BookmarkFailed`](super::Join::BookmarkFailed) when it cannot read
+/// or decode the selected bookmark, before it sends anything on its
+/// connection.
+///
+/// The `error` field describes the underlying failure, from which you can
+/// proceed in two ways:
+///
+/// - [`retry_bookmark`](Self::retry_bookmark) selects storage again, either
+///   the same storage, repaired and opened anew, or different storage.
+/// - [`continue_unbookmarked`](Self::continue_unbookmarked) selects none.
+///
+/// Each returns a builder holding every setting selected before the failure,
+/// ready to [`join`](PeerBuilder::join) again, for example on the unused
+/// connection halves that [`Join::BookmarkFailed`](super::Join::BookmarkFailed)
+/// carries.
+#[derive(thiserror::Error)]
+#[error("could not load bookmark before joining")]
+#[must_use = "a failed bookmark load returns the builder for continued use or retry"]
+pub struct UnbookmarkedBuilder<T: Send + Sync + 'static, B: MaybeBookmark> {
+    /// The builder, holding every selected setting but no bookmark.
+    builder: PeerBuilder<T>,
+    /// The failure to read or decode the stored record.
+    #[source]
+    pub error: B::Failure,
+}
+
+/// Format a bookmark load failure without requiring debuggable message or
+/// storage types.
+impl<T: Send + Sync + 'static, B: MaybeBookmark> fmt::Debug for UnbookmarkedBuilder<T, B> {
+    /// Format the builder and the error.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("UnbookmarkedBuilder")
+            .field("builder", &self.builder)
+            .field("error", &self.error)
+            .finish()
+    }
+}
+
+/// Construct the failed load, and leave it by selecting storage to join with,
+/// or none.
+impl<T: Send + Sync + 'static, B: MaybeBookmark> UnbookmarkedBuilder<T, B> {
+    /// Pair `builder`, which holds no bookmark, with the failure to load one.
+    pub(crate) fn new(builder: PeerBuilder<T>, error: B::Failure) -> Self {
+        Self { builder, error }
+    }
+
+    /// Select a bookmark to try again, returning the bookmarked [`PeerBuilder`].
+    pub fn retry_bookmark<N: Bookmark>(self, bookmark: N) -> PeerBuilder<T, N> {
+        self.builder.bookmark(bookmark)
+    }
+
+    /// Proceed without a bookmark, returning the unbookmarked [`PeerBuilder`].
+    pub fn continue_unbookmarked(self) -> PeerBuilder<T> {
+        self.builder
     }
 }
 

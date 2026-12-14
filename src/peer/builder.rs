@@ -29,8 +29,17 @@ use super::{MemoryBudget, SessionSettings, Settings};
 /// [`Peer`]. The newly created peer retains every setting selected in the
 /// builder.
 ///
-/// Any failure returns the builder itself within [`Join`]. Retry by calling
-/// `join` on the returned builder, perhaps on another connection.
+/// When joining fails, `join` reports why through a variant of [`Join`],
+/// and returns what you need to retry:
+///
+/// - In [`Join::Bounced`] and [`Join::Failed`], it returns the builder,
+///   bookmark included. Retry by calling `join` on it, perhaps on another
+///   connection.
+/// - In [`Join::BookmarkFailed`], it returns the builder without its
+///   bookmark, inside an [`UnbookmarkedBuilder`](crate::UnbookmarkedBuilder),
+///   so you can choose the storage to retry with.
+/// - In [`Join::Unbookmarked`], it returns the joined peer without its
+///   bookmark, inside an [`Unbookmarked`], so you can retry attaching storage.
 #[must_use = "a `PeerBuilder` does nothing until join runs it over a connection"]
 pub struct PeerBuilder<T: Send + Sync + 'static, B = NoBookmark> {
     /// The session settings used during the join and inherited whole by the
@@ -558,9 +567,9 @@ where
 {
     /// Join a connected peer's gossip network.
     ///
-    /// This returns a constructed [`Peer`] with the settings established on
-    /// this builder, or (on error) a retryable copy of the original builder,
-    /// annotated with the type of failure that led to this situation.
+    /// This returns a [`Peer`] with the settings established on this builder in
+    /// [`Join::Connected`]. Otherwise it reports why it could not through
+    /// another variant of [`Join`], along with material to allow you to retry.
     pub async fn join<R, W>(self, mut read: R, mut write: W) -> Join<T, R, W, B>
     where
         R: AsyncBufRead + Unpin + Send,
@@ -577,8 +586,7 @@ where
         // initial session, so storage is read once per join.
         if let Err(error) = handle.preload().await {
             return Join::BookmarkFailed {
-                builder: builder.with_state(B::from_storage(handle.into_storage(), Token(()))),
-                error: B::bookmark_failed(error, Token(())),
+                unbookmarked: B::bookmark_failed(builder, error, Token(())),
                 read,
                 write,
             };

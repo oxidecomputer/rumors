@@ -11,7 +11,7 @@
 use futures::{FutureExt, StreamExt};
 use rumors::{
     Batch, Bookmark, CausalMessages, Changes, Error, Gossip, Join, Participant, Peer, Protocol,
-    Retire, Snapshot, TryTick, Unbookmarked, UnorderedMessages,
+    Retire, Snapshot, TryTick, Unbookmarked, UnbookmarkedBuilder, UnorderedMessages,
 };
 use rumors_testkit::common::seed::NetworkSeed;
 use serde::{Deserialize, Serialize};
@@ -93,7 +93,8 @@ fn wrapper_traits_do_not_inspect_payloads_bookmarks_or_halves() {
     require_error::<Error<SilentBookmark>>();
     require_clone_debug::<Snapshot<Opaque>>();
     require_debug::<Retire<Opaque, Opaque, Opaque, SilentBookmark>>();
-    require_debug::<Unbookmarked<Opaque, SilentBookmark>>();
+    require_error::<Unbookmarked<Opaque, SilentBookmark>>();
+    require_error::<UnbookmarkedBuilder<Opaque, SilentBookmark>>();
     require_debug::<Join<Opaque, Opaque, Opaque, SilentBookmark>>();
     require_debug::<Batch<'static, Opaque>>();
     require_debug::<CausalMessages<Opaque>>();
