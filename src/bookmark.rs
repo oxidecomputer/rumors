@@ -15,6 +15,7 @@
 //! - **Store before sharing.** A session stores its own progress, then
 //!   transmits from that same frontier. A restart that has caught up with the
 //!   stored progress knows every one of its own events which anyone else does.
+//!   If the two peers mismatch networks, this is reported even if storage fails.
 //! - **Remove before sending.** A donated identity is removed from the record
 //!   durably before it can leave the process, because the recipient will own it
 //!   from the moment it may have arrived.

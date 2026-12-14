@@ -802,8 +802,9 @@ impl World {
             )
         });
 
-        // The session ran each side's bookmark update before any mismatch, so
-        // secure both: their pre-session emissions are now durable.
+        // Either side's session may have stored its bookmark (a session
+        // between two networks stores neither), so secure both against what
+        // their stores and the other live peers now hold.
         self.secure(a);
         self.secure(b);
 
