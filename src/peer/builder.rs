@@ -96,7 +96,9 @@ impl<T: Send + Sync + 'static> PeerBuilder<T> {
             marker: PhantomData,
         }
     }
+}
 
+impl<T: Send + Sync + 'static, B> PeerBuilder<T, B> {
     /// Rumors uses a [`Bookmark`] to record identity and local write progress,
     /// reclaiming old "identity space" opportunistically. This limits the
     /// storage used by [`Version`](crate::Version)s across restarts.
@@ -109,14 +111,15 @@ impl<T: Send + Sync + 'static> PeerBuilder<T> {
     /// You should reuse the same underlying bookmark storage whenever this peer
     /// restarts.
     ///
+    /// This supplants any previous call to this method, and drops the
+    /// prior-specified one.
+    ///
     /// For a simple bookmark implementation that uses a single file to store
     /// the bookmark, supply [`FileBookmark`](crate::FileBookmark).
     pub fn bookmark<N: Bookmark>(self, bookmark: N) -> PeerBuilder<T, N> {
         self.with_state(bookmark)
     }
-}
 
-impl<T: Send + Sync + 'static, B> PeerBuilder<T, B> {
     /// Return the settings as they stand, with the values a peer created from
     /// this builder would report from [`Peer::settings`].
     pub fn settings(&self) -> Settings {
