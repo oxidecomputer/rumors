@@ -111,7 +111,7 @@ async fn bookmarked_sessions_run_on_spawned_tasks() {
         .await
         .unwrap();
     let Ok(peer) = Peer::<String>::builder().bookmark(bookmark).seed().await else {
-        panic!("a pristine seed attaches its bookmark without storage I/O");
+        panic!("a pristine seed should attach a bookmark file that holds no record");
     };
     let (near, far) = tokio::io::duplex(64 * 1024);
     drop(far);

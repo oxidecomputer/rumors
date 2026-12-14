@@ -126,8 +126,8 @@ impl<T: Send + Sync + 'static, B: MaybeBookmark> UnbookmarkedBuilder<T, B> {
 
 /// Attach [`Bookmark`] storage to a [`Peer`] which lacks it.
 impl<T: Send + Sync + 'static> Replica<T> {
-    /// Attach `bookmark`, recording this peer's identity in it unless the peer
-    /// is a pristine seed.
+    /// Attach `bookmark`, loading its record, and recording this peer's
+    /// identity in it unless the peer is a pristine seed.
     pub(crate) async fn attach_bookmark<B: Bookmark>(
         self,
         bookmark: B,
@@ -136,8 +136,8 @@ impl<T: Send + Sync + 'static> Replica<T> {
         self.attach_handle::<B>(handle).await
     }
 
-    /// Attach the storage `handle` holds, recording this peer's identity in it
-    /// unless the peer is a pristine seed.
+    /// Attach the storage `handle` holds, loading its record, and recording
+    /// this peer's identity in it unless the peer is a pristine seed.
     ///
     /// A handle whose record is already loaded is not read again.
     pub(crate) async fn attach_handle<B: MaybeBookmark>(
@@ -153,14 +153,23 @@ impl<T: Send + Sync + 'static> Replica<T> {
             let inner = peer.inner.borrow();
             inner.tree.latest().is_empty() && inner.party.is_seed()
         };
-        if pristine {
-            return Ok(peer);
-        }
-
-        // Attachment records ownership without reclaiming stored identities.
-        // A failed write leaves only another claim to this peer's own identity,
-        // so the unbookmarked peer remains safe to return.
-        match peer.record_bookmark().await {
+        let attached = if pristine {
+            // We still load the record, for two reasons:
+            //
+            // 1. The peer can then checkpoint from the cached record in its
+            // first session, without reading storage again.
+            //
+            // 2. We can return a failure to read or decode the record here,
+            // where the caller can replace the storage.
+            peer.bookmark.preload().await
+        } else {
+            // Attaching to the bookmark records ownership without reclaiming
+            // stored identities. A failed write would orphan only another claim
+            // to this peer's own identity, so the unbookmarked peer remains
+            // safe to return.
+            peer.record_bookmark().await
+        };
+        match attached {
             Ok(()) => Ok(peer),
             Err(error) => {
                 let handle = BookmarkHandle::new(NullBookmark, peer.bookmark.size_limit());

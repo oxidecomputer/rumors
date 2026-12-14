@@ -347,7 +347,7 @@ async fn transmit_during_persist(network: NetworkSeed) -> Scene {
         .bookmark(bm_a.clone())
         .seed()
         .await
-        .expect("a pristine seed attaches its bookmark without touching storage");
+        .expect("a pristine seed attaches readable storage");
     a.send(M0).unwrap();
 
     // Both newcomers receive M0. Donation invalidates A's last checkpoint,
@@ -459,7 +459,7 @@ divided_proptest! {
                 .sync_memory_budget(0)
                 .bookmark(bm_a.clone()).seed()
                 .await
-                .expect("a pristine seed attaches its bookmark without touching storage");
+                .expect("a pristine seed attaches readable storage");
             a.send(M0).unwrap();
             let b = join_from(&a, GatedBookmark::new(DurableStore::default())).await;
             let _c = join_from(&a, GatedBookmark::new(DurableStore::default())).await;
@@ -606,7 +606,7 @@ divided_proptest! {
                     .sync_memory_budget(0)
                     .bookmark(bm_a.clone()).seed()
                     .await
-                    .expect("a pristine seed attaches its bookmark without touching storage");
+                    .expect("a pristine seed attaches readable storage");
                 a.send(M0).unwrap();
                 let b = join_from(&a, GatedBookmark::new(DurableStore::default())).await;
 
@@ -688,7 +688,7 @@ divided_proptest! {
                 .sync_memory_budget(0)
                 .bookmark(bm_a.clone()).seed()
                 .await
-                .expect("a pristine seed attaches its bookmark without touching storage");
+                .expect("a pristine seed attaches readable storage");
             a.send(M0).unwrap();
             let b = join_from(&a, GatedBookmark::new(DurableStore::default())).await;
             let party_before = a.dangerously_alias_party();

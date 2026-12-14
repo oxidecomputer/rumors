@@ -1,7 +1,8 @@
 //! Bookmark attachment preserves ownership and reports storage failures.
 //!
-//! Pristine seeds defer storage. Other peers read and checkpoint at attachment;
-//! a failure returns the unbookmarked peer for retry without reclaiming rights.
+//! Every peer reads its record at attachment. Pristine seeds write nothing
+//! until their first session; other peers also checkpoint at attachment. A
+//! failure returns the unbookmarked peer for retry without reclaiming rights.
 //! These tests distinguish storage errors from invalid records and check that
 //! failed reads leave the stored bytes and the peer's state intact.
 
@@ -56,25 +57,109 @@ async fn join_bookmarked<S: MaybeBookmark, B: Bookmark>(
 divided_proptest! {
     #![divisor(SESSION_DIVISOR)]
 
-    /// A pristine seed defers attachment I/O, even when both operations would fail.
+    /// A pristine seed reads its record at attachment, so `seed` fails on a
+    /// storage read fault with the storage's error and returns the peer, which
+    /// records nothing even once a retry attaches the same storage.
     ///
     /// The claim holds for every network seed.
     #[test]
-    fn pristine_seed_attaches_without_touching_storage(network in network_seed()) {
+    fn pristine_seed_reports_a_read_fault(network in network_seed()) {
         block_on(async {
             let store = Arc::new(Mutex::new(None));
-            let faults = Arc::new(Mutex::new(FaultFeed::new(vec![true], vec![true])));
-            let bookmark = FlakyInMemoryBookmark::new(store.clone(), faults, 0);
+            let faults = Arc::new(Mutex::new(FaultFeed::new(vec![true], Vec::new())));
+            let bookmark = || FlakyInMemoryBookmark::new(store.clone(), faults.clone(), 0);
 
-            let _peer = network.builder::<String>()
+            let unbookmarked = network.builder::<String>()
                 .sync_memory_budget(0)
-                .bookmark(bookmark).seed()
+                .bookmark(bookmark()).seed()
                 .await
-                .expect("a pristine seed attaches without reading or writing");
+                .expect_err("a pristine seed must report the read fault");
+            assert!(
+                matches!(unbookmarked.error, BookmarkIo::Io(_)),
+                "{:?}",
+                unbookmarked.error,
+            );
 
+            // The scheduled fault is spent, so the retry reads the same
+            // storage cleanly.
+            let _peer = unbookmarked
+                .retry_bookmark(bookmark())
+                .await
+                .expect("a pristine seed attaches readable storage");
             assert!(
                 store.lock().unwrap().is_none(),
-                "a pristine seed must persist nothing at attach time",
+                "a pristine seed must record nothing at attachment",
+            );
+        });
+    }
+
+    /// A pristine seed caches the record it reads at attachment without
+    /// writing, and its first session checkpoints from that cache without
+    /// reading storage again.
+    ///
+    /// The first read after attachment is scheduled to fail, so a second
+    /// read would fail the session.
+    ///
+    /// The claim holds for every network seed.
+    #[test]
+    fn pristine_seed_caches_its_record_for_the_first_session(network in network_seed()) {
+        block_on(async {
+            // A peer joined into another network leaves a valid record.
+            let store = Arc::new(Mutex::new(None));
+            let reliable = || Arc::new(Mutex::new(FaultFeed::new(Vec::new(), Vec::new())));
+            let other = Peer::<String>::builder().sync_memory_budget(0).seed();
+            let recorder = FlakyInMemoryBookmark::new(store.clone(), reliable(), 0);
+            drop(
+                join_bookmarked(&other, recorder)
+                    .await
+                    .expect("healthy storage records the joined identity"),
+            );
+            let recorded = store.lock().unwrap().clone();
+            assert!(recorded.is_some(), "the joined peer must leave a record");
+
+            let faults = reliable();
+            let seed = network.builder::<String>()
+                .sync_memory_budget(0)
+                .bookmark(FlakyInMemoryBookmark::new(store.clone(), faults.clone(), 0))
+                .seed()
+                .await
+                .expect("a pristine seed attaches a valid record");
+            assert_eq!(
+                *store.lock().unwrap(),
+                recorded,
+                "a pristine seed must not write at attachment",
+            );
+
+            // Schedule the next read, the first after attachment, to fail.
+            *faults.lock().unwrap() = FaultFeed::new(vec![true], Vec::new());
+            seed.send("first".into()).unwrap();
+            // Each side owns its end, so a failing side hangs up on the other.
+            let (serve_end, join_end) = rumors::testing::memory_connection(MEMORY_CAPACITY);
+            let (served, joined) = tokio::join!(
+                async {
+                    let end = serve_end;
+                    seed.gossip_once(end.read, end.write).await
+                },
+                async move {
+                    let end = join_end;
+                    Peer::<String>::builder()
+                        .sync_memory_budget(0)
+                        .join(end.read, end.write)
+                        .await
+                },
+            );
+            served.expect("the first session checkpoints from the cached record");
+            assert!(
+                matches!(joined, rumors::Join::Connected { .. }),
+                "the seed serves the join",
+            );
+            assert!(
+                faults.lock().unwrap().may_fail(),
+                "the first session must not read storage again",
+            );
+            assert!(
+                persisted_record(&store).contains_key(&seed.network()),
+                "the first session must store the seed's identity",
             );
         });
     }
@@ -173,6 +258,35 @@ divided_proptest! {
 }
 
 proptest! {
+    /// A pristine seed reads its record at attachment, so `seed` fails on an
+    /// undecodable record with a format error and leaves the stored bytes
+    /// untouched.
+    ///
+    /// The claim holds for every network seed and any stored record that
+    /// cannot begin a bookmark envelope.
+    #[test]
+    fn pristine_seed_reports_an_undecodable_record(
+        suffix in any::<Vec<u8>>(),
+        network in network_seed(),
+    ) {
+        // A CBOR break cannot begin the bookmark envelope, whatever follows.
+        let stored = Some([&[0xff][..], &suffix].concat());
+        let store = Arc::new(Mutex::new(stored.clone()));
+        let reliable = Arc::new(Mutex::new(FaultFeed::new(Vec::new(), Vec::new())));
+        let bookmark = FlakyInMemoryBookmark::new(store.clone(), reliable, 0);
+
+        let unbookmarked = block_on(
+            network.builder::<String>().sync_memory_budget(0).bookmark(bookmark).seed(),
+        )
+        .expect_err("a pristine seed must report an undecodable record");
+        prop_assert!(
+            matches!(unbookmarked.error, BookmarkIo::Format(_)),
+            "{:?}",
+            unbookmarked.error,
+        );
+        prop_assert_eq!(&*store.lock().unwrap(), &stored, "a failed load must not write");
+    }
+
     /// Malformed records report a format error without changing storage or the peer.
     #[test]
     fn corrupt_record_preserves_storage_and_peer(

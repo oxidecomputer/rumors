@@ -203,9 +203,10 @@ impl Delta {
 }
 
 /// Predict storage activity from local operations and identity transfers.
+///
+/// Every origin loads the record at attachment, and healthy storage never
+/// invalidates the loaded record, so no operation after attachment reads.
 struct Model {
-    /// Whether the record has been loaded during this peer's lifetime.
-    loaded: bool,
     /// The next session must checkpoint local progress or changed ownership.
     pending: bool,
 }
@@ -217,10 +218,11 @@ impl Model {
         if !self.pending {
             return Delta::default();
         }
-        let reads = usize::from(!self.loaded);
-        self.loaded = true;
         self.pending = false;
-        Delta { reads, writes: 1 }
+        Delta {
+            reads: 0,
+            writes: 1,
+        }
     }
 
     /// Checkpoint if needed, then store the removal of the donated identity.
@@ -228,28 +230,24 @@ impl Model {
     /// The donation invalidates the previous party's checkpoint. The next
     /// session records the retained party once, even with no intervening send.
     fn serve_join(&mut self) -> Delta {
-        let reads = usize::from(!self.loaded);
         let writes = 1 + usize::from(self.pending);
-        self.loaded = true;
         self.pending = true;
-        Delta { reads, writes }
+        Delta { reads: 0, writes }
     }
 
     /// Checkpoint if needed, then persist the enlarged identity after
     /// absorption.
     fn absorb_retire(&mut self) -> Delta {
-        let reads = usize::from(!self.loaded);
         let writes = 1 + usize::from(self.pending);
-        self.loaded = true;
         self.pending = false;
-        Delta { reads, writes }
+        Delta { reads: 0, writes }
     }
 
     /// Predict the final checkpoint and removal of the subject's whole
     /// identity.
     fn retire_subject(&self) -> Delta {
         Delta {
-            reads: usize::from(!self.loaded),
+            reads: 0,
             writes: 1 + usize::from(self.pending),
         }
     }
@@ -258,7 +256,8 @@ impl Model {
 /// How the subject joins the network, determining its attachment-time I/O.
 #[derive(Debug, Clone, Copy)]
 enum Origin {
-    /// A pristine seed defers storage until its first session.
+    /// A pristine seed reads its record, deferring writes to its first
+    /// session.
     Seed,
     /// A joined peer immediately reads and persists its identity.
     Join,
@@ -324,7 +323,7 @@ impl World {
     async fn new(network: NetworkSeed, origin: Origin) -> Self {
         let probe = Probe::default();
         let log = Arc::clone(&probe.log);
-        let (subject, helpers, loaded) = match origin {
+        let (subject, helpers, attachment) = match origin {
             Origin::Seed => (
                 network
                     .builder::<u64>()
@@ -333,37 +332,31 @@ impl World {
                     .seed()
                     .await,
                 Vec::new(),
-                false,
+                vec![Io::Read],
             ),
             Origin::Join => {
                 let origin = network.builder::<u64>().sync_memory_budget(0).seed();
                 (
                     join_fork_bookmarked(&origin, probe).await,
                     vec![origin],
-                    true,
+                    vec![Io::Read, Io::Write],
                 )
             }
         };
         let subject = subject.expect("attach healthy storage");
         assert_eq!(
             *log.lock().unwrap(),
-            if loaded {
-                vec![Io::Read, Io::Write]
-            } else {
-                Vec::new()
-            },
+            attachment,
             "attachment I/O for {origin:?}",
         );
         Self {
             subject,
             log,
-            // A seed has no record yet. Attaching to a fork records ownership
-            // without reclaiming, leaving that to its first session. Both
-            // origins therefore owe a checkpoint.
-            model: Model {
-                loaded,
-                pending: true,
-            },
+            // Both origins load the record at attachment. A seed records
+            // nothing yet, and attaching to a fork records ownership without
+            // reclaiming, leaving that to its first session. Both origins
+            // therefore owe a checkpoint.
+            model: Model { pending: true },
             helpers,
             next_msg: 0,
             last_redacted: None,
@@ -469,21 +462,21 @@ impl World {
 divided_proptest! {
     #![divisor(SESSION_DIVISOR)]
 
-    /// A seed's first session loads before it writes, with no I/O at attachment.
+    /// A seed loads its record once, at attachment, and serving its first
+    /// join writes the checkpoint it owes and then the donation, without
+    /// loading again.
     ///
     /// The claim holds for every network seed.
     #[test]
-    fn read_is_deferred_to_first_use(network in network_seed()) {
+    fn seed_serving_its_first_join_loads_only_at_attachment(network in network_seed()) {
         block_on(async {
             let world = World::new(network, Origin::Seed).await;
             let _helper = serve_join(&world.subject).await;
-            let history = world.history();
             assert_eq!(
-                history.first(),
-                Some(&Io::Read),
-                "load before the first store"
+                world.history(),
+                vec![Io::Read, Io::Write, Io::Write],
+                "load at attachment, then checkpoint and donate",
             );
-            assert_eq!(Delta::count(&history).reads, 1, "load exactly once");
         });
     }
 
@@ -694,7 +687,7 @@ proptest! {
             }
 
             let history = log.lock().unwrap();
-            assert!(Delta::count(&history).reads <= 1, "repeated load: {history:?}");
+            assert_eq!(Delta::count(&history).reads, 1, "load exactly once: {history:?}");
             if history.contains(&Io::Write) {
                 assert_eq!(history.first(), Some(&Io::Read), "store without a load: {history:?}");
             }

@@ -387,20 +387,44 @@ impl World {
         }
     }
 
-    /// Seed a fresh network for `bookmark`'s node, drawing its identifier from
-    /// the world's RNG and asserting the identifier is new to this world.
+    /// Seed a fresh network for the node whose storage `bookmark` opens,
+    /// drawing its identifier from the world's RNG and asserting the
+    /// identifier is new to this world.
+    ///
+    /// A pristine seed reads its record at attachment, so attaching fails on
+    /// a scheduled read fault. Each failure spends its fault, and this retries
+    /// attaching the same storage until a read succeeds; a finite schedule
+    /// bounds the retries. The retry goes through `retry_bookmark`, which
+    /// keeps the same replica, rather than seeding again, which would draw
+    /// another network from the world's RNG. So each seed takes one draw, and
+    /// the network identifiers stay deterministic.
     fn seed_network(
         &mut self,
-        bookmark: FlakyInMemoryBookmark,
+        bookmark: impl Fn() -> FlakyInMemoryBookmark,
     ) -> Peer<Msg, FlakyInMemoryBookmark> {
-        let peer = block_on(
+        let mut attached = block_on(
             Peer::<Msg>::builder()
                 .dangerously_override_rng(&mut self.rng)
                 .sync_memory_budget(0)
-                .bookmark(bookmark)
+                .bookmark(bookmark())
                 .seed(),
-        )
-        .expect("a pristine seed attaches its bookmark without touching storage");
+        );
+        let peer = loop {
+            match attached {
+                Ok(peer) => break peer,
+                Err(unbookmarked) => {
+                    // Only a scheduled read fault, which this attempt spent,
+                    // may fail the attachment; any other failure would recur
+                    // on every retry.
+                    assert!(
+                        matches!(unbookmarked.error, BookmarkIo::Io(_)),
+                        "a seed's attachment failed on something other than a scheduled read fault: {:?}",
+                        unbookmarked.error,
+                    );
+                    attached = block_on(unbookmarked.retry_bookmark(bookmark()));
+                }
+            }
+        };
         assert!(
             self.networks.insert(peer.network()),
             "the network RNG handed out {:?} twice: two networks would share an identifier",
@@ -424,7 +448,7 @@ impl World {
                 read_faults[label].clone(),
                 write_faults[label].clone(),
             )));
-            let bookmark = FlakyInMemoryBookmark::new(store.clone(), faults.clone(), label);
+            let bookmark = || FlakyInMemoryBookmark::new(store.clone(), faults.clone(), label);
             let peer = world.seed_network(bookmark);
             let network = peer.network();
             world.nodes.push(Node {
@@ -460,7 +484,7 @@ impl World {
         let mut world = World::empty(network_seed);
         let store = Arc::new(Mutex::new(None));
         let faults = reliable();
-        let bookmark = FlakyInMemoryBookmark::new(store.clone(), faults.clone(), 0);
+        let bookmark = || FlakyInMemoryBookmark::new(store.clone(), faults.clone(), 0);
         let peer = world.seed_network(bookmark);
         let network = peer.network();
         world.nodes.push(Node {
@@ -1033,8 +1057,12 @@ impl World {
         );
         self.secure_and_lose(who);
         self.path.push(PathEvent::Reseeded(who));
-        let bookmark = self.nodes[who].bookmark();
-        let peer = self.seed_network(bookmark);
+        let node = &self.nodes[who];
+        let store = node.store.clone();
+        let faults = node.faults.clone();
+        let label = node.label;
+        let peer =
+            self.seed_network(|| FlakyInMemoryBookmark::new(store.clone(), faults.clone(), label));
         self.nodes[who].network = peer.network();
         self.nodes[who].state = NodeState::Live(Box::new(peer));
     }
@@ -1676,7 +1704,7 @@ fn retire_into_rebooted_absorber_absorbs_cleanly() {
             .bookmark(bm_a())
             .seed()
             .await
-            .expect("a pristine seed attaches its bookmark without touching storage");
+            .expect("a pristine seed attaches reliable storage");
         let b = join_from_async(&a, bm_b()).await;
         drop(a);
         let a = join_from_async(&b, bm_a()).await; // A reclaims
