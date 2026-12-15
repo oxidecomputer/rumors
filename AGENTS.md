@@ -64,7 +64,8 @@ justfile's `nightly_toolchain` give the reason and the bump procedure.
   understand how it establishes its invariant, then simplify its names,
   structure, and prose to match. Preserve its coverage and semantics unless it
   is wrong, vacuous, or weaker than its claim; then fix it and call out the
-  behavioral correction for review.
+  behavioral correction for review. Make these improvements in a commit of
+  their own, apart from the behavior change that brought you to them.
 - Commit every proptest seed file that appears, and never strip one from a
   diff. Seeds replay only from the path proptest derives; `tests/main.rs`
   explains that path, and `tests/seed_liveness.rs` fails any seed proptest
