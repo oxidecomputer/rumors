@@ -493,6 +493,48 @@ divided_proptest! {
             "the unbookmarked peer must hold the provider's whole set",
         );
     }
+
+    /// `PeerBuilder::bookmark` on a builder that already holds a bookmark
+    /// replaces it and drops the replaced storage without reading or writing
+    /// it, and the joined peer persists to the replacement.
+    ///
+    /// The replaced storage's first read is scheduled to fail, so a read
+    /// would show as a consumed fault; a write would show as a stored record.
+    ///
+    /// The claim holds for every network seed.
+    #[test]
+    fn bookmark_replaces_the_selected_bookmark(network in network_seed()) {
+        let provider = populated_provider(network);
+        let replaced_store: DurableStore = Arc::new(Mutex::new(None));
+        let replaced_faults = Arc::new(Mutex::new(FaultFeed::new(vec![true], Vec::new())));
+        let replaced =
+            FlakyInMemoryBookmark::new(replaced_store.clone(), replaced_faults.clone(), 0);
+        let (store, bookmark) = durable_bookmark(Vec::new());
+
+        let joining = Peer::builder().bookmark(replaced).bookmark(bookmark);
+        prop_assert_eq!(
+            Arc::strong_count(&replaced_store),
+            1,
+            "selecting the replacement must drop the replaced storage",
+        );
+
+        let Join::Connected { peer, connection: Connection::Reusable { .. } } = wire_join(&provider, joining)
+        else {
+            panic!("an established provider and healthy storage must produce a joined peer");
+        };
+        prop_assert!(
+            persisted_record(&store).contains_key(&peer.network()),
+            "the joined peer must persist to the replacement storage",
+        );
+        prop_assert!(
+            replaced_faults.lock().unwrap().may_fail(),
+            "the replaced storage must never be read",
+        );
+        prop_assert!(
+            replaced_store.lock().unwrap().is_none(),
+            "the replaced storage must never be written",
+        );
+    }
 }
 
 divided_proptest! {
