@@ -171,6 +171,38 @@ pub trait Bookmark {
     /// After this method returns `Ok(())`, never roll back the state of the
     /// bookmark to any prior state.
     fn store(&self, bytes: Vec<u8>) -> impl Future<Output = Result<(), Self::Error>> + Send;
+
+    /// Choose what `rumors` does with a stored record that it cannot decode.
+    ///
+    /// This method is invoked when the bytes read through [`load`](Self::load)
+    /// are not parseable, and it may examine and dispatch on the `error` at
+    /// hand: for example, this may report a truncated or corrupted record, or
+    /// one written in a newer format (i.e. [`FormatError::VersionMismatch`]).
+    ///
+    /// This policy is only applied in the case that the record could be read
+    /// completely, but could not be parsed.
+    ///
+    /// The default returns [`OnBadFormat::Reject`], which causes
+    /// [`BookmarkIo::Format`] to be returned to the caller.
+    fn on_bad_format(&self, _error: &FormatError) -> OnBadFormat {
+        OnBadFormat::Reject
+    }
+}
+
+/// What `rumors` does with a stored record it cannot decode, as chosen by
+/// [`Bookmark::on_bad_format`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OnBadFormat {
+    /// Fail with [`BookmarkIo::Format`], leaving the stored bytes as they are.
+    Reject,
+
+    /// Continue past the format erroras though nothing were stored, so that the
+    /// next bookmark write will replace the record.
+    ///
+    /// Applying this policy may permanently strand the peer's persisted
+    /// identity as stored in the prior bookmark, though if the bookmark is
+    /// corrupt, this ought to be benign in most situations.
+    Overwrite,
 }
 
 /// A failure reading or writing a [`Bookmark`].
@@ -180,7 +212,8 @@ pub enum BookmarkIo<E> {
     #[error(transparent)]
     Io(E),
 
-    /// Reading the bookmark failed, or its format was invalid.
+    /// Reading the bookmark failed, or its format was invalid and
+    /// [`Bookmark::on_bad_format`] chose [`OnBadFormat::Reject`].
     #[error(transparent)]
     Format(#[from] FormatError),
 }
@@ -648,7 +681,17 @@ impl<B: Bookmark> Bookmarked<B> {
                         .read_to_end(&mut bytes)
                         .await
                         .map_err(|error| BookmarkIo::Format(FormatError::Read(error)))?;
-                    format::decode(&bytes)?
+                    // We returned above if reading the bytes failed, so `error`
+                    // describes bytes that were read whole and do not decode.
+                    match format::decode(&bytes) {
+                        Ok(record) => record,
+                        Err(error) => match self.persist.on_bad_format(&error) {
+                            OnBadFormat::Reject => return Err(BookmarkIo::Format(error)),
+                            // Pretend we read a fresh record, causing the next
+                            // write to overwrite the previous invalid record.
+                            OnBadFormat::Overwrite => Record::default(),
+                        },
+                    }
                 }
             };
             self.cache = Some(Cache {

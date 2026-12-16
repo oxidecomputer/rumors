@@ -67,9 +67,8 @@ impl<T: Send + Sync + 'static, B: MaybeBookmark> Unbookmarked<T, B> {
 /// The result of failing to load a [`Bookmark`] before joining.
 ///
 /// [`PeerBuilder::join`] returns this error inside
-/// [`Join::BookmarkFailed`](super::Join::BookmarkFailed) when it cannot read
-/// or decode the selected bookmark, before it sends anything on its
-/// connection.
+/// [`Join::BookmarkFailed`](super::Join::BookmarkFailed) when it cannot load
+/// the selected bookmark, before it sends anything on its connection.
 ///
 /// The `error` field describes the underlying failure, from which you can
 /// proceed in two ways:

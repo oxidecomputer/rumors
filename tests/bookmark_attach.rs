@@ -8,12 +8,18 @@
 
 use rumors_testkit::common;
 
+use std::pin::Pin;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use std::task::{Context, Poll};
 
 use proptest::prelude::*;
-use rumors::{Bookmark, MaybeBookmark, Peer, Unbookmarked, error::BookmarkIo};
+use rumors::error::{BookmarkIo, FormatError};
+use rumors::{Bookmark, MaybeBookmark, OnBadFormat, Peer, Unbookmarked};
 
-use crate::common::flaky::{FaultFeed, FlakyInMemoryBookmark, RecordThenFail, persisted_record};
+use crate::common::flaky::{
+    DurableStore, FaultFeed, FlakyInMemoryBookmark, RecordThenFail, persisted_record,
+};
 use crate::common::wire::block_on;
 use rumors::testing::MEMORY_CAPACITY;
 use rumors_testkit::common::property::SESSION_DIVISOR;
@@ -410,5 +416,272 @@ divided_proptest! {
                 "the stranded region must remain recorded on disk, unreclaimed",
             );
         });
+    }
+}
+
+/// Storage that overwrites any stored record `rumors` cannot decode.
+///
+/// It delegates reads and writes to `inner`, and counts how often `rumors`
+/// asks it what to do with an undecodable record.
+struct Overwriting<B> {
+    /// The storage that holds the bytes.
+    inner: B,
+    /// How many times `rumors` has called `on_bad_format`.
+    bad_formats: Arc<AtomicUsize>,
+}
+
+/// Wrap storage and share the count of undecodable records.
+impl<B> Overwriting<B> {
+    /// Overwrite undecodable records in `inner`.
+    fn new(inner: B) -> Self {
+        Self {
+            inner,
+            bad_formats: Arc::default(),
+        }
+    }
+}
+
+/// Delegate storage and choose `Overwrite` for every decode failure.
+impl<B: Bookmark + Sync> Bookmark for Overwriting<B> {
+    /// The wrapped storage's error.
+    type Error = B::Error;
+    /// The wrapped storage's reader.
+    type Reader = B::Reader;
+
+    /// Read the wrapped storage.
+    async fn load(&self) -> Result<Option<Self::Reader>, Self::Error> {
+        self.inner.load().await
+    }
+
+    /// Replace the wrapped storage's record.
+    async fn store(&self, bytes: Vec<u8>) -> Result<(), Self::Error> {
+        self.inner.store(bytes).await
+    }
+
+    /// Count the call and overwrite, panicking if `rumors` offers a failure
+    /// to read the bytes, which is not a decode failure.
+    fn on_bad_format(&self, error: &FormatError) -> OnBadFormat {
+        assert!(
+            !matches!(error, FormatError::Read(_)),
+            "a reader failure must not be offered for overwriting: {error:?}",
+        );
+        self.bad_formats.fetch_add(1, Ordering::Relaxed);
+        OnBadFormat::Overwrite
+    }
+}
+
+/// Storage that holds a record whose reader fails before yielding any byte.
+#[derive(Default)]
+struct UnreadableRecord {
+    /// The bytes of each store, in order.
+    stores: Arc<Mutex<Vec<Vec<u8>>>>,
+}
+
+/// Open a reader that fails, and record each store.
+impl Bookmark for UnreadableRecord {
+    /// Never returned: opening the record succeeds.
+    type Error = std::io::Error;
+    /// A reader that fails on its first read.
+    type Reader = FailingReader;
+
+    /// Report a stored record, read through a failing reader.
+    async fn load(&self) -> Result<Option<Self::Reader>, Self::Error> {
+        Ok(Some(FailingReader))
+    }
+
+    /// Record the bytes.
+    async fn store(&self, bytes: Vec<u8>) -> Result<(), Self::Error> {
+        self.stores.lock().unwrap().push(bytes);
+        Ok(())
+    }
+}
+
+/// A reader whose every read fails.
+struct FailingReader;
+
+/// Fail every read.
+impl tokio::io::AsyncRead for FailingReader {
+    /// Report an I/O error.
+    fn poll_read(
+        self: Pin<&mut Self>,
+        _cx: &mut Context<'_>,
+        _buf: &mut tokio::io::ReadBuf<'_>,
+    ) -> Poll<std::io::Result<()>> {
+        Poll::Ready(Err(std::io::Error::other("injected reader failure")))
+    }
+}
+
+/// Storage holding `0xff` followed by `suffix`, which no bookmark decodes
+/// because a CBOR break cannot begin the bookmark envelope.
+fn undecodable_store(suffix: &[u8]) -> DurableStore {
+    Arc::new(Mutex::new(Some([&[0xff][..], suffix].concat())))
+}
+
+/// Storage over `store` that never fails.
+fn reliable_bookmark(store: DurableStore, label: usize) -> FlakyInMemoryBookmark {
+    let reliable = Arc::new(Mutex::new(FaultFeed::new(Vec::new(), Vec::new())));
+    FlakyInMemoryBookmark::new(store, reliable, label)
+}
+
+divided_proptest! {
+    #![divisor(SESSION_DIVISOR)]
+
+    /// A pristine seed attaches without writing over an undecodable record
+    /// that its storage chooses to overwrite.
+    ///
+    /// The seed's first session replaces the record with one that holds the
+    /// seed's identity.
+    ///
+    /// The claim holds for every network seed and any stored record that
+    /// cannot begin a bookmark envelope.
+    #[test]
+    fn overwrite_seeds_over_an_undecodable_record(
+        suffix in any::<Vec<u8>>(),
+        network in network_seed(),
+    ) {
+        block_on(async {
+            let store = undecodable_store(&suffix);
+            let stored = store.lock().unwrap().clone();
+            let bookmark = Overwriting::new(reliable_bookmark(store.clone(), 0));
+            let bad_formats = bookmark.bad_formats.clone();
+            let seed = network.builder::<String>()
+                .sync_memory_budget(0)
+                .bookmark(bookmark)
+                .seed()
+                .await
+                .expect("a seed attaches over a record its storage overwrites");
+            assert!(bad_formats.load(Ordering::Relaxed) > 0, "the storage chose");
+            assert_eq!(*store.lock().unwrap(), stored, "a pristine seed writes nothing at attachment");
+
+            // The seed's first session stores its identity before it shares it.
+            join_bookmarked(&seed, reliable_bookmark(Arc::default(), 1))
+                .await
+                .expect("the seed serves a join");
+            let identity = seed.dangerously_alias_party();
+            let record = persisted_record(&store);
+            assert!(
+                record[&seed.network()].iter().any(|clock| !clock.party().is_disjoint(&identity)),
+                "the replacement record holds the seed's identity",
+            );
+        });
+    }
+
+    /// A joiner whose storage chooses `Overwrite` joins over an undecodable
+    /// record and replaces it with one that holds the joiner's identity.
+    ///
+    /// A restart that joins over the same storage, rejecting undecodable
+    /// records, attaches only if the replacement decodes, and reclaims the
+    /// recorded identity in its first session.
+    ///
+    /// The claim holds for every network seed and any stored record that
+    /// cannot begin a bookmark envelope.
+    #[test]
+    fn overwrite_joins_over_an_undecodable_record(
+        suffix in any::<Vec<u8>>(),
+        network in network_seed(),
+    ) {
+        block_on(async {
+            let server = network.builder::<String>().sync_memory_budget(0).seed();
+            let store = undecodable_store(&suffix);
+            let bookmark = Overwriting::new(reliable_bookmark(store.clone(), 0));
+            let bad_formats = bookmark.bad_formats.clone();
+            let joined = join_bookmarked(&server, bookmark)
+                .await
+                .expect("a joiner attaches over a record its storage overwrites");
+            assert!(bad_formats.load(Ordering::Relaxed) > 0, "the storage chose");
+            let identity = joined.dangerously_alias_party();
+            let record = persisted_record(&store);
+            assert!(
+                record[&server.network()].iter().any(|clock| clock.party() == &identity),
+                "the replacement record holds the joiner's identity",
+            );
+            drop(joined);
+
+            // A restart over the same storage rejects undecodable records, so
+            // it attaches only if the replacement record decodes. Attachment
+            // reclaims nothing; the restart's first session reclaims the
+            // recorded identity once its frontier has caught up with it.
+            let rebuilt = join_bookmarked(&server, reliable_bookmark(store.clone(), 1))
+                .await
+                .expect("the replacement record decodes");
+            // Each side owns its end, so a failing side hangs up on the other.
+            let (rebuilt_end, server_end) = rumors::testing::memory_connection(MEMORY_CAPACITY);
+            let (rebuilt_out, server_out) = tokio::join!(
+                async {
+                    let end = rebuilt_end;
+                    rebuilt.gossip_once(end.read, end.write).await
+                },
+                async {
+                    let end = server_end;
+                    server.gossip_once(end.read, end.write).await
+                },
+            );
+            rebuilt_out.expect("the restart gossips");
+            server_out.expect("the server gossips");
+            assert!(
+                !rebuilt.dangerously_alias_party().is_disjoint(&identity),
+                "the rebuilt peer reclaims the identity the replacement record holds",
+            );
+        });
+    }
+
+    /// A peer retrying attachment over storage that chooses `Overwrite`
+    /// attaches over an undecodable record and replaces it with the peer's
+    /// own identity.
+    ///
+    /// The claim holds for every network seed and any stored record that
+    /// cannot begin a bookmark envelope.
+    #[test]
+    fn overwrite_attaches_over_an_undecodable_record(
+        suffix in any::<Vec<u8>>(),
+        network in network_seed(),
+    ) {
+        block_on(async {
+            let server = network.builder::<String>().sync_memory_budget(0).seed();
+            // The first attachment records the joined peer's identity and then
+            // fails, so the record names the peer that the failure hands back.
+            let recorded = Arc::new(Mutex::new(None));
+            let unbookmarked = join_bookmarked(&server, RecordThenFail::new(recorded.clone()))
+                .await
+                .expect_err("the recording store fails");
+            let first_record = persisted_record(&recorded);
+            let identity = first_record[&server.network()][0].party();
+            let store = undecodable_store(&suffix);
+            let peer = unbookmarked
+                .retry_bookmark(Overwriting::new(reliable_bookmark(store.clone(), 0)))
+                .await
+                .expect("the peer attaches over a record its storage overwrites");
+            assert_eq!(&peer.dangerously_alias_party(), identity);
+            let record = persisted_record(&store);
+            assert!(
+                record[&server.network()].iter().any(|clock| clock.party() == identity),
+                "the replacement record holds the peer's identity",
+            );
+        });
+    }
+
+    /// A failure to read the stored bytes fails a seed's attachment with
+    /// [`FormatError::Read`] even when the storage would overwrite an
+    /// undecodable record.
+    ///
+    /// The record may be intact, so the storage is neither asked nor written.
+    ///
+    /// The claim holds for every network seed.
+    #[test]
+    fn overwrite_still_reports_an_unreadable_record(network in network_seed()) {
+        let bookmark = Overwriting::new(UnreadableRecord::default());
+        let bad_formats = bookmark.bad_formats.clone();
+        let stores = bookmark.inner.stores.clone();
+        let unbookmarked = block_on(
+            network.builder::<String>().sync_memory_budget(0).bookmark(bookmark).seed(),
+        )
+        .expect_err("a reader failure fails attachment");
+        prop_assert!(
+            matches!(unbookmarked.error, BookmarkIo::Format(FormatError::Read(_))),
+            "{:?}",
+            unbookmarked.error,
+        );
+        prop_assert_eq!(bad_formats.load(Ordering::Relaxed), 0, "the storage is not asked");
+        prop_assert!(stores.lock().unwrap().is_empty(), "a failed read must not write");
     }
 }
