@@ -5,10 +5,13 @@
 
 use rumors_testkit::common;
 
-use rumors::error::Mismatch;
-use rumors::testing::{IoPlan, IoSide, wrap_io};
-use rumors::{Error, Peer, Retire};
+use std::sync::{Arc, Mutex};
 
+use rumors::error::Mismatch;
+use rumors::testing::{IoPlan, IoSide, MEMORY_CAPACITY, wrap_io};
+use rumors::{Error, MaybeBookmark, Peer, Retire};
+
+use crate::common::flaky::{DurableStore, FaultFeed, FlakyInMemoryBookmark};
 use crate::common::wire::{assert_connection_drained, block_on};
 use rumors_testkit::common::property::{LOCAL_DIVISOR, SESSION_DIVISOR};
 use rumors_testkit::common::seed::{NetworkSeed, distinct_network_seeds, network_seed};
@@ -193,6 +196,176 @@ divided_proptest! {
             joiner.network(),
             provider_network,
             "joined peer must join the provider's network",
+        );
+    }
+}
+
+/// A peer founding the network `network` names, holding one message, with a
+/// bookmark over a fresh store whose faults follow `faults`, and a peer joined
+/// from it without a bookmark.
+///
+/// Serving the join leaves a record in the store and the founder's record
+/// cached.
+fn bookmarked_with_member(
+    network: NetworkSeed,
+    faults: &Arc<Mutex<FaultFeed>>,
+) -> (DurableStore, Peer<u64, FlakyInMemoryBookmark>, Peer<u64>) {
+    let store: DurableStore = Arc::new(Mutex::new(None));
+    let bookmark = FlakyInMemoryBookmark::new(store.clone(), faults.clone(), 0);
+    block_on(async {
+        let founder = network
+            .builder::<u64>()
+            .sync_memory_budget(0)
+            .bookmark(bookmark)
+            .seed()
+            .await
+            .expect("a pristine seed attaches healthy storage");
+        founder.send(1).unwrap();
+        let (served, joined) = {
+            let (serve_end, join_end) = rumors::testing::memory_connection(MEMORY_CAPACITY);
+            tokio::join!(
+                founder.gossip_once(serve_end.read, serve_end.write),
+                Peer::<u64>::builder()
+                    .sync_memory_budget(0)
+                    .join(join_end.read, join_end.write),
+            )
+        };
+        served.expect("healthy storage serves the join");
+        let rumors::Join::Connected { peer: member, .. } = joined else {
+            panic!("the founder serves the join");
+        };
+        (store, founder, member)
+    })
+}
+
+/// Run one gossip session between `a` and `b` over an in-memory connection.
+///
+/// Each side owns its end, so a side that fails hangs up on the other instead
+/// of leaving it waiting.
+async fn gossip_pair<A: MaybeBookmark, B: MaybeBookmark>(
+    a: &Peer<u64, A>,
+    b: &Peer<u64, B>,
+) -> (Result<(), Error<A>>, Result<(), Error<B>>) {
+    let (a_end, b_end) = rumors::testing::memory_connection(MEMORY_CAPACITY);
+    tokio::join!(
+        async move { a.gossip_once(a_end.read, a_end.write).await.map(drop) },
+        async move { b.gossip_once(b_end.read, b_end.write).await.map(drop) },
+    )
+}
+
+/// Assert that `outcome` reports a network mismatch between `ours` and
+/// `theirs`, each ranked by the event floor of its current frontier.
+fn assert_network_mismatch<O: MaybeBookmark, T: MaybeBookmark, E: MaybeBookmark>(
+    outcome: Result<(), Error<E>>,
+    ours: &Peer<u64, O>,
+    theirs: &Peer<u64, T>,
+) {
+    let Err(Error::Mismatch(Mismatch::Network(mismatch))) = outcome else {
+        panic!("expected a network mismatch, got {outcome:?}");
+    };
+    assert_eq!(mismatch.local.network(), ours.network());
+    assert_eq!(
+        mismatch.local.min_events(),
+        &ours.snapshot().latest().min_ticks()
+    );
+    assert_eq!(mismatch.remote.network(), theirs.network());
+    assert_eq!(
+        mismatch.remote.min_events(),
+        &theirs.snapshot().latest().min_ticks()
+    );
+}
+
+divided_proptest! {
+    #![divisor(SESSION_DIVISOR)]
+
+    /// A peer gossiping with a peer of another network reports the mismatch,
+    /// with both networks' precedence, even when its next bookmark store is
+    /// scheduled to fail.
+    ///
+    /// That peer has a send its checkpoint would store, so a peer that
+    /// checkpointed in the session would spend the fault; the unspent fault
+    /// and the unchanged record show that it attempted no store.
+    ///
+    /// The claim holds for every pair of distinct network seeds.
+    #[test]
+    fn foreign_gossip_reports_the_mismatch_despite_a_failing_store(
+        (network, other_network) in distinct_network_seeds(),
+    ) {
+        let faults = Arc::new(Mutex::new(FaultFeed::new(Vec::new(), Vec::new())));
+        let (store, alice, _member) = bookmarked_with_member(network, &faults);
+        alice.send(2).unwrap();
+        let recorded = store.lock().unwrap().clone();
+        let bob = seeded::<u64>(other_network);
+        bob.send(3).unwrap();
+        *faults.lock().unwrap() = FaultFeed::new(Vec::new(), vec![true]);
+
+        let (alice_out, bob_out) = block_on(gossip_pair(&alice, &bob));
+
+        assert_network_mismatch(alice_out, &alice, &bob);
+        assert_network_mismatch(bob_out, &bob, &alice);
+        assert!(
+            faults.lock().unwrap().may_fail(),
+            "a foreign session must not attempt a bookmark store",
+        );
+        assert_eq!(*store.lock().unwrap(), recorded, "a foreign session must store nothing");
+    }
+
+    /// A peer gossiping with a peer of another network reports the mismatch,
+    /// with both networks' precedence, even when its record is not cached and
+    /// its next bookmark load is scheduled to fail.
+    ///
+    /// The peer drops its cached record when a store within its own network
+    /// fails, so a peer that checkpointed in the session would load, spending
+    /// the fault; the unspent fault shows that it attempted no load.
+    ///
+    /// The claim holds for every pair of distinct network seeds.
+    #[test]
+    fn foreign_gossip_reports_the_mismatch_despite_a_failing_load(
+        (network, other_network) in distinct_network_seeds(),
+    ) {
+        let faults = Arc::new(Mutex::new(FaultFeed::new(Vec::new(), Vec::new())));
+        let (_store, alice, member) = bookmarked_with_member(network, &faults);
+        alice.send(2).unwrap();
+        *faults.lock().unwrap() = FaultFeed::new(Vec::new(), vec![true]);
+        let (dropped_cache, _) = block_on(gossip_pair(&alice, &member));
+        assert!(
+            matches!(dropped_cache, Err(Error::Bookmark(_))),
+            "the failed store within the network must fail the session: {dropped_cache:?}",
+        );
+        let bob = seeded::<u64>(other_network);
+        bob.send(3).unwrap();
+        *faults.lock().unwrap() = FaultFeed::new(vec![true], Vec::new());
+
+        let (alice_out, bob_out) = block_on(gossip_pair(&alice, &bob));
+
+        assert_network_mismatch(alice_out, &alice, &bob);
+        assert_network_mismatch(bob_out, &bob, &alice);
+        assert!(
+            faults.lock().unwrap().may_fail(),
+            "a foreign session must not attempt a bookmark load",
+        );
+    }
+
+    /// A peer gossiping within its own network still stores before sharing,
+    /// so its session fails with the storage's error when the store fails.
+    ///
+    /// The claim holds for every network seed.
+    #[test]
+    fn gossip_within_the_network_fails_on_a_failing_store(network in network_seed()) {
+        let faults = Arc::new(Mutex::new(FaultFeed::new(Vec::new(), Vec::new())));
+        let (_store, alice, member) = bookmarked_with_member(network, &faults);
+        alice.send(2).unwrap();
+        *faults.lock().unwrap() = FaultFeed::new(Vec::new(), vec![true]);
+
+        let (alice_out, _) = block_on(gossip_pair(&alice, &member));
+
+        assert!(
+            matches!(alice_out, Err(Error::Bookmark(_))),
+            "a failed store within the network must fail the session: {alice_out:?}",
+        );
+        assert!(
+            !faults.lock().unwrap().may_fail(),
+            "the session must have attempted the scheduled store",
         );
     }
 }

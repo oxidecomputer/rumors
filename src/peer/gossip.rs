@@ -591,6 +591,18 @@ impl<T: Send + Sync + 'static, B: MaybeBookmark> Replica<T, B> {
                 .map_err(Error::widen)?;
         }
 
+        // If the counterparty is from a different network, we want to
+        // immediately return a mismatch error, even if bookmark storage fails.
+        // This ordering is important, because we want to permit the application
+        // to detect the mismatch and retry early.
+        //
+        // So, we check the network first, and use this boolean to short-circuit
+        // past the use of the bookmark if we know we'll never use it.
+        let foreign = matches!(
+            &counterparty,
+            Counterparty::Established { network, .. } if *network != self.network()
+        );
+
         // Store before sharing: we checkpoint at the snapshot's frontier and
         // then transmit from that same snapshot, so that a restart which has
         // caught up with the stored progress knows every own event this
@@ -600,12 +612,18 @@ impl<T: Send + Sync + 'static, B: MaybeBookmark> Replica<T, B> {
         // cannot inherit a party without its latest events. Lock order:
         // bookmark, writer gate, watch. Retirement reserves no fork, because
         // the consumed Peer keeps its whole party.
+        //
+        // In a "foreign" session, we take the snapshot without the bookmark,
+        // because nothing will happen except reporting the error below. Failing
+        // storage then cannot keep us from reporting the mismatch.
         let mut guarded = ForkGuard {
             fork: None,
             recover: &self.inner,
         };
-        let mut prior_tree = None;
-        {
+        let prior_tree = if foreign {
+            self.inner.borrow().tree.clone()
+        } else {
+            let mut prior_tree = None;
             let mut bookmark = self.bookmark.lock().await;
             let loaded = bookmark
                 .load()
@@ -629,8 +647,8 @@ impl<T: Send + Sync + 'static, B: MaybeBookmark> Replica<T, B> {
                     .await
                     .map_err(|error| Error::Bookmark(B::failure(error, Token(()))))?;
             }
-        }
-        let prior_tree = prior_tree.expect("set in closure");
+            prior_tree.expect("snapshot cannot fail in call to `update_party`")
+        };
         // Advertise the event floor of the snapshot used for reconciliation.
         let local_min_events = prior_tree.latest().min_ticks();
 
