@@ -539,11 +539,16 @@ impl<T: Serialize + DeserializeOwned + Eq + Send + Sync + 'static, B: Bookmark> 
     /// must call this function *once per network*. Subsequently, other peers
     /// should join the same gossip network through [`Peer::join`].
     ///
+    /// This reads the bookmark's stored record without writing to it, so a
+    /// failure to read or decode the record is reported here, before the peer
+    /// gossips.
+    ///
     /// # Errors
     ///
-    /// Any failure returns the original peer, unchanged and without a bookmark
-    /// attached, in the [`Unbookmarked`] error. It is safe to retry attaching
-    /// the bookmark in case of transient failures.
+    /// If the stored record cannot be read or decoded, this returns the
+    /// original peer, unchanged and without a bookmark attached, in the
+    /// [`Unbookmarked`] error. It is safe to retry attaching the bookmark in
+    /// case of transient failures.
     ///
     /// # Panics
     ///

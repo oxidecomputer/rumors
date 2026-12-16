@@ -483,7 +483,8 @@ pub(crate) struct BookmarkHandle<B> {
 
 /// Construct, share, configure, and lock a peer's bookmark.
 impl<B> BookmarkHandle<B> {
-    /// Hold `persist`, without reading it until the first update.
+    /// Hold `persist` without reading it, until [`preload`](Self::preload) or
+    /// the first update's [`LockedBookmark::load`] reads it.
     ///
     /// Select the store limit, raised to the size of an empty record.
     ///
@@ -569,7 +570,7 @@ pub(crate) struct LockedBookmark<'a, B> {
     size_limit: usize,
 }
 
-/// Load the record before a peer holds the handle.
+/// Load the record ahead of the first update.
 impl<B: Bookmark> BookmarkHandle<B> {
     /// Read and decode the stored record now, so that the next update uses it
     /// without reading storage again.

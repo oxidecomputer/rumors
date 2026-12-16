@@ -1,0 +1,9 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 08e2a5df2e21d143de438784c9ae01c3bc851dfad8b1d1dcffd124968091fb2c # shrinks to (NetworkSeed(0x6ad4574ffa4ecc86),)
+cc a82a42dd327ce2b0010a7fd44e45db62aaaff8037f3c71d371dcc1e6d4b0c994 # shrinks to (NetworkSeed(0xde7d145ae0baf032),)
+cc 0c691bf17923be20d6dee2d6acb242b640059030bb18737e9655794f5165d00d # shrinks to suffix = [], network = NetworkSeed(0x5a9c1c870f99391c)
