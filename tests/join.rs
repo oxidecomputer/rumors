@@ -6,7 +6,7 @@ use rumors_testkit::common::wire::ROOMY_CAPACITY;
 use std::sync::{Arc, Mutex};
 
 use proptest::prelude::*;
-use rumors::{Connection, Join, MaybeBookmark, Peer};
+use rumors::{Connection, Join, MaybeBookmark, Peer, PeerBuilder, UnbookmarkedBuilder};
 
 use crate::common::action::{arb_local_actions, arb_string_actions, build_local};
 use crate::common::fault;
@@ -43,9 +43,8 @@ fn released<B: MaybeBookmark, R, W>(joined: Join<u64, R, W, B>) -> Outcome<B> {
             unbookmarked,
             connection: released_connection(connection),
         },
-        Join::BookmarkFailed { builder, error, .. } => Join::BookmarkFailed {
-            builder,
-            error,
+        Join::BookmarkFailed { unbookmarked, .. } => Join::BookmarkFailed {
+            unbookmarked,
             read: (),
             write: (),
         },
@@ -531,9 +530,9 @@ divided_proptest! {
                     let end = joiner_end;
                     match Peer::<u64>::builder().bookmark(bookmark).join(end.read, end.write).await {
                         // Hang up on the counterparty, so its session ends.
-                        Join::BookmarkFailed { builder, error, read, write } => {
+                        Join::BookmarkFailed { unbookmarked, read, write } => {
                             drop((read, write));
-                            Some((builder, error))
+                            Some(unbookmarked.error)
                         }
                         _ => None,
                     }
@@ -544,7 +543,7 @@ divided_proptest! {
                 },
             )
         });
-        let (_builder, error) = failed.expect("an unreadable bookmark must fail the join before its session");
+        let error = failed.expect("an unreadable bookmark must fail the join before its session");
         match corrupt {
             None => prop_assert!(matches!(error, rumors::error::BookmarkIo::Io(_)), "{error:?}"),
             Some(_) => prop_assert!(matches!(error, rumors::error::BookmarkIo::Format(_)), "{error:?}"),
@@ -554,5 +553,170 @@ divided_proptest! {
         prop_assert!(served.is_err(), "the counterparty's session ends when the joiner hangs up");
         prop_assert_eq!(provider.dangerously_alias_party(), before, "the counterparty must donate nothing");
         prop_assert_eq!(&*store.lock().unwrap(), &stored, "the failed load must leave storage untouched");
+    }
+}
+
+/// A fresh store holding a record that begins with a CBOR break, which cannot
+/// begin the bookmark envelope whatever `suffix` follows, and a bookmark over
+/// it that never fails to read or write.
+fn undecodable_bookmark(suffix: &[u8]) -> (DurableStore, FlakyInMemoryBookmark) {
+    let (store, bookmark) = durable_bookmark(Vec::new());
+    *store.lock().unwrap() = Some([&[0xff][..], suffix].concat());
+    (store, bookmark)
+}
+
+/// Join `provider`'s network with `joining`, whose bookmark must fail to load,
+/// then join again on the same connection with the builder `recover` makes
+/// from the failure, returning the second join's outcome.
+fn rejoin_after_load_failure<B: MaybeBookmark>(
+    provider: &Peer<u64>,
+    joining: PeerBuilder<u64, FlakyInMemoryBookmark>,
+    recover: impl FnOnce(UnbookmarkedBuilder<u64, FlakyInMemoryBookmark>) -> PeerBuilder<u64, B>,
+) -> Outcome<B> {
+    block_on(async move {
+        let (mut provider_end, mut newcomer_end) =
+            rumors::testing::memory_connection(ROOMY_CAPACITY);
+        let (served, joined) = tokio::join!(
+            provider.gossip_once(&mut provider_end.read, &mut provider_end.write),
+            async {
+                let Join::BookmarkFailed {
+                    unbookmarked,
+                    read,
+                    write,
+                } = joining
+                    .join(&mut newcomer_end.read, &mut newcomer_end.write)
+                    .await
+                else {
+                    panic!("an undecodable bookmark must fail the join before its session");
+                };
+                recover(unbookmarked).join(read, write).await
+            },
+        );
+        served.expect("the provider serves the join retried on the unused connection");
+        let joined = released(joined);
+        assert_connection_drained(provider_end, newcomer_end);
+        joined
+    })
+}
+
+divided_proptest! {
+    #![divisor(SESSION_DIVISOR)]
+
+    /// After a bookmark fails to load, the builder returned by `retry_bookmark`
+    /// joins on the unused connection halves carried by `Join::BookmarkFailed`.
+    ///
+    /// The joined peer persists to the new storage, and the failed storage
+    /// keeps its own record intact.
+    ///
+    /// The claim holds for every network seed.
+    #[test]
+    fn retry_bookmark_after_load_failure_persists_to_the_new_storage(network in network_seed()) {
+        let provider = populated_provider(network);
+        let (failed_store, failing) = undecodable_bookmark(&[]);
+        let undecodable = failed_store.lock().unwrap().clone();
+        let (store, bookmark) = durable_bookmark(Vec::new());
+
+        let Join::Connected { peer, connection: Connection::Reusable { .. } } =
+            rejoin_after_load_failure(&provider, Peer::builder().bookmark(failing), |failed| {
+                failed.retry_bookmark(bookmark)
+            })
+        else {
+            panic!("the retried builder must join the established provider");
+        };
+        prop_assert!(
+            persisted_record(&store).contains_key(&peer.network()),
+            "the retried join must persist to the storage it selected",
+        );
+        prop_assert_eq!(
+            &*failed_store.lock().unwrap(),
+            &undecodable,
+            "the failed storage must keep the record it held",
+        );
+        prop_assert_eq!(
+            readout(&peer.snapshot()),
+            readout(&provider.snapshot()),
+            "the retried join must deliver the provider's whole set",
+        );
+    }
+
+    /// After a bookmark fails to load, `continue_unbookmarked` returns a
+    /// builder that reports the same `Settings` as before the failure.
+    ///
+    /// That builder joins without a bookmark on the unused connection halves
+    /// that `Join::BookmarkFailed` carries, and the joined peer reports those
+    /// `Settings` too.
+    ///
+    /// The claim holds for every network seed.
+    #[test]
+    fn continue_unbookmarked_after_load_failure_keeps_the_settings(network in network_seed()) {
+        let provider = populated_provider(network);
+        let (_failed_store, failing) = undecodable_bookmark(&[]);
+        let joining = Peer::<u64>::builder()
+            .sync_memory_budget(0)
+            .target_message_size(4096)
+            .write_batch_range(1406..=8192)
+            .bookmark(failing);
+        let selected = joining.settings();
+        prop_assert_ne!(
+            selected,
+            Peer::<u64>::builder().settings(),
+            "the joining builder must select settings other than the defaults",
+        );
+
+        let mut continued = None;
+        let Join::Connected { peer, connection: Connection::Reusable { .. } } =
+            rejoin_after_load_failure(&provider, joining, |failed| {
+                let builder = failed.continue_unbookmarked();
+                continued = Some(builder.settings());
+                builder
+            })
+        else {
+            panic!("the unbookmarked builder must join the established provider");
+        };
+        prop_assert_eq!(
+            continued,
+            Some(selected),
+            "the builder continuing without a bookmark must keep its settings",
+        );
+        prop_assert_eq!(
+            peer.settings(),
+            selected,
+            "the peer joined without a bookmark must keep the builder's settings",
+        );
+    }
+}
+
+proptest! {
+    /// A bookmark that fails to load is dropped untouched: the failure reports
+    /// a decoding error, the builder no longer holds the storage, and the
+    /// store still holds the record that could not be decoded.
+    ///
+    /// The claim holds for any stored record that cannot begin a bookmark
+    /// envelope.
+    #[test]
+    fn bookmark_failure_drops_the_storage_untouched(suffix in any::<Vec<u8>>()) {
+        let (store, failing) = undecodable_bookmark(&suffix);
+        let undecodable = store.lock().unwrap().clone();
+
+        let error = block_on(async move {
+            // The join loads the bookmark before it touches the connection,
+            // so a connection that carries nothing suffices.
+            let joined = Peer::<u64>::builder()
+                .bookmark(failing)
+                .join(tokio::io::empty(), tokio::io::sink())
+                .await;
+            let Join::BookmarkFailed { unbookmarked, .. } = joined else {
+                panic!("an undecodable bookmark must fail the join before its session");
+            };
+            unbookmarked.error
+        });
+
+        prop_assert!(matches!(error, rumors::error::BookmarkIo::Format(_)), "{error:?}");
+        prop_assert_eq!(
+            Arc::strong_count(&store),
+            1,
+            "the failed join must drop the storage it could not load",
+        );
+        prop_assert_eq!(&*store.lock().unwrap(), &undecodable, "the failed load must leave the record untouched");
     }
 }

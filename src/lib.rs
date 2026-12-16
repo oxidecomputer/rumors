@@ -444,7 +444,7 @@ pub use network::Network;
 pub(crate) use peer::Inner;
 pub use peer::{
     CausalMessages, Changes, Connection, Gossip, Gossiped, Join, Participant, Peer, PeerBuilder,
-    Retire, Settings, TryNext, TryTick, Unbookmarked, UnorderedMessages,
+    Retire, Settings, TryNext, TryTick, Unbookmarked, UnbookmarkedBuilder, UnorderedMessages,
 };
 pub use protocol::Protocol;
 pub use snapshot::{Iter, Snapshot};

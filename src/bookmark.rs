@@ -254,8 +254,8 @@ pub trait MaybeBookmark: sealed::Sealed + Sized {
     type Unbookmarked<T: Send + Sync + 'static>: std::fmt::Debug;
 
     /// The payload of [`Join::BookmarkFailed`](crate::Join::BookmarkFailed) for
-    /// this choice.
-    type BookmarkFailed: std::fmt::Debug;
+    /// a bookmark of this type.
+    type BookmarkFailed<T: Send + Sync + 'static>: std::fmt::Debug;
 
     /// The payload of [`Error::Bookmark`](crate::Error::Bookmark) for this
     /// choice.
@@ -273,9 +273,14 @@ pub trait MaybeBookmark: sealed::Sealed + Sized {
     #[doc(hidden)]
     fn failure(error: StorageIo<Self>, token: Token) -> Self::Failure;
 
-    /// Report a failure to load this choice's storage before joining.
+    /// Report a failure to load this choice's storage before joining,
+    /// returning `builder`, which holds no bookmark.
     #[doc(hidden)]
-    fn bookmark_failed(error: StorageIo<Self>, token: Token) -> Self::BookmarkFailed;
+    fn bookmark_failed<T: Send + Sync + 'static>(
+        builder: crate::PeerBuilder<T>,
+        error: StorageIo<Self>,
+        token: Token,
+    ) -> Self::BookmarkFailed<T>;
 
     /// Report a failure to attach this choice's storage to `peer`.
     #[doc(hidden)]
@@ -297,7 +302,7 @@ impl MaybeBookmark for NoBookmark {
     /// Uninhabited: attaching no bookmark cannot fail.
     type Unbookmarked<T: Send + Sync + 'static> = std::convert::Infallible;
     /// Uninhabited: storage that persists nothing cannot fail to load.
-    type BookmarkFailed = std::convert::Infallible;
+    type BookmarkFailed<T: Send + Sync + 'static> = std::convert::Infallible;
     /// Uninhabited: storage that persists nothing cannot fail.
     type Failure = std::convert::Infallible;
 
@@ -317,7 +322,11 @@ impl MaybeBookmark for NoBookmark {
     }
 
     /// Storage that persists nothing never fails.
-    fn bookmark_failed(error: StorageIo<Self>, _: Token) -> std::convert::Infallible {
+    fn bookmark_failed<T: Send + Sync + 'static>(
+        _: crate::PeerBuilder<T>,
+        error: StorageIo<Self>,
+        _: Token,
+    ) -> std::convert::Infallible {
         null_failure(error)
     }
 
@@ -352,8 +361,9 @@ impl<B: Bookmark> MaybeBookmark for B {
     /// The peer without its bookmark, paired with the failure.
     type Unbookmarked<T: Send + Sync + 'static> = crate::Unbookmarked<T, B>;
 
-    /// The failure to read or decode the stored record.
-    type BookmarkFailed = BookmarkIo<B::Error>;
+    /// The builder without its bookmark, paired with the failure to read or
+    /// decode the stored record.
+    type BookmarkFailed<T: Send + Sync + 'static> = crate::UnbookmarkedBuilder<T, B>;
 
     /// The failure to load, persist, or decode the stored record.
     type Failure = BookmarkIo<B::Error>;
@@ -373,9 +383,13 @@ impl<B: Bookmark> MaybeBookmark for B {
         error
     }
 
-    /// The storage failure itself.
-    fn bookmark_failed(error: BookmarkIo<B::Error>, _: Token) -> BookmarkIo<B::Error> {
-        error
+    /// The builder without its bookmark, paired with the failure.
+    fn bookmark_failed<T: Send + Sync + 'static>(
+        builder: crate::PeerBuilder<T>,
+        error: BookmarkIo<B::Error>,
+        _: Token,
+    ) -> crate::UnbookmarkedBuilder<T, B> {
+        crate::UnbookmarkedBuilder::new(builder, error)
     }
 
     /// The peer without its bookmark, paired with the failure.

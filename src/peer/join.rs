@@ -34,10 +34,8 @@ pub enum Join<T: Send + Sync + 'static, R, W, B: MaybeBookmark = NoBookmark> {
     /// The selected bookmark could not be read or decoded, so the network was
     /// not joined and nothing was sent on the connection.
     BookmarkFailed {
-        /// The complete builder, ready to retry joining.
-        builder: PeerBuilder<T, B>,
-        /// The failure to read or decode the stored bookmark.
-        error: B::BookmarkFailed,
+        /// The builder without its bookmark, paired with the failure.
+        unbookmarked: B::BookmarkFailed<T>,
         /// The connection's read half, unused.
         read: R,
         /// The connection's write half, unused.
@@ -77,10 +75,9 @@ impl<T: Send + Sync + 'static, R, W, B: MaybeBookmark> fmt::Debug for Join<T, R,
                 .field("peer", peer)
                 .field("connection", connection)
                 .finish(),
-            Self::BookmarkFailed { builder, error, .. } => f
+            Self::BookmarkFailed { unbookmarked, .. } => f
                 .debug_struct("BookmarkFailed")
-                .field("builder", builder)
-                .field("error", error)
+                .field("unbookmarked", unbookmarked)
                 .finish_non_exhaustive(),
             Self::Bounced { builder, .. } => f
                 .debug_struct("Bounced")

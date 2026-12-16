@@ -915,7 +915,9 @@ impl World {
                         rumors::Join::Connected { peer, .. } => Ok(peer),
                         rumors::Join::Bounced { .. } => Err(JoinFailure::NoPeer),
                         rumors::Join::Failed { error, .. } => Err(JoinFailure::Join(error)),
-                        rumors::Join::BookmarkFailed { error, .. } => Err(JoinFailure::Load(error)),
+                        rumors::Join::BookmarkFailed { unbookmarked, .. } => {
+                            Err(JoinFailure::Load(unbookmarked.error))
+                        }
                         rumors::Join::Unbookmarked { unbookmarked, .. } => {
                             Err(JoinFailure::Attach(unbookmarked.error))
                         }

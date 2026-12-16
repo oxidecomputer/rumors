@@ -213,7 +213,7 @@ impl Node {
                 Ok(replica)
             }
             Join::Bounced { .. } => bail!("both ends were waiting to join a network"),
-            Join::BookmarkFailed { error, .. } => Err(error.into()),
+            Join::BookmarkFailed { unbookmarked, .. } => Err(unbookmarked.error.into()),
             Join::Unbookmarked { unbookmarked, .. } => Err(unbookmarked.error.into()),
             Join::Failed { error, .. } => Err(error.into()),
         }
@@ -231,9 +231,15 @@ ultimately all are propagated upwards):
    the first time, then neither has an identity that it could fork off to hand
    to the other. We report this error.
 
-2. If we fail to instantiate the bookmark for the peer (e.g. due to a filesystem
-   error) then in this application we just propagate the error. Another
-   application might choose to retry.
+2. If we can't read or decode the stored bookmark (e.g. due to a filesystem
+   error), [`Join::BookmarkFailed`] hands us back the builder without its
+   bookmark, in an [`UnbookmarkedBuilder`](rumors::UnbookmarkedBuilder), along
+   with the connection (on which nothing has been sent). In some applications,
+   you might
+   [`retry_bookmark`](rumors::UnbookmarkedBuilder::retry_bookmark) with
+   repaired or different storage, or
+   [`continue_unbookmarked`](rumors::UnbookmarkedBuilder::continue_unbookmarked)
+   and join without one. Here, we just propagate the error.
 
 3. If we initially manage to instantiate the bookmark, but then it subsequently
    fails while being used, [`Join::Unbookmarked`] hands us back an error

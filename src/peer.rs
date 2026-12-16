@@ -244,7 +244,7 @@ mod messages;
 mod policy;
 mod reunion;
 
-pub use bookmark::Unbookmarked;
+pub use bookmark::{Unbookmarked, UnbookmarkedBuilder};
 pub use builder::PeerBuilder;
 pub use connection::Connection;
 #[cfg(any(test, feature = "test-internals"))]
