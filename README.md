@@ -42,8 +42,7 @@ somewhat heterodox trade, spending some extra bandwidth whilst making use of
 aggressive internal pipelining to minimize the number of round trips
 required for two peers to come to synchrony.
 
-Practically speaking, that
-means:
+Practically speaking, that means:
 
 - **Reconciliation costs time and bandwidth in proportion to divergence.**
   Two peers which are already synchronized can confirm this almost
@@ -63,10 +62,10 @@ means:
   messages during gossip, peers store some information about messages in
   flight in memory. However, *you* can control the budget for the maximum
   permissible amount of memory to spend on such pipelining by tuning
-  `PeerBuilder::sync_memory_budget`. Most gossip sessions will be unaffected by
-  even the minimum budget, but reconciliations between widely divergent
-  peers will exert backpressure internally to make sure they don't balloon
-  beyond your budget.
+  `PeerBuilder::sync_memory_budget`. Most gossip sessions will be
+  unaffected by even the minimum budget, but reconciliations between widely
+  divergent peers will exert backpressure internally to make sure they don't
+  balloon beyond your budget.
 
 ## When *shouldn't* you use it?
 
@@ -162,12 +161,11 @@ assert_eq!(message.as_str(), "the meeting is at noon");
 ## How should you react to messages?
 
 A typical application built atop `rumors` will run in some kind of loop
-where peers `send` and `redact` messages
-in response to both local events as well as other messages sent by other
-peers.
+where peers `send` and `redact` messages in
+response to both local events as well as other messages sent by other peers.
 
-Depending on your application, you might want to use any of these
-interfaces to examine and react to gossiped messages:
+Depending on your application, you might want to use any of these interfaces
+to examine and react to gossiped messages:
 
 - `Peer::snapshot` returns a **point-in-time** `Snapshot`: you can
   iterate over all messages, or over just some using `Snapshot::range`, or
@@ -180,10 +178,10 @@ interfaces to examine and react to gossiped messages:
   arbitrary order**. This is more efficient than iterating over messages in
   causal order, but it can result in surprising consequences where an
   "effect" arrives before its "cause".
-- `Peer::changes` is a **signal of change, with no content**. This
-  stream yields one coalesced `()` each time the set of messages changes.
-  This can be useful for waking work that reacts to changes without needing
-  to consume the stream of messages directly.
+- `Peer::changes` is a **signal of change, with no content**. This stream
+  yields one coalesced `()` each time the set of messages changes. This can
+  be useful for waking work that reacts to changes without needing to
+  consume the stream of messages directly.
 
 **You cannot observe redaction through these interfaces.** A redacted
 message simply disappears, and no "tombstone" is left behind to be observed.
@@ -218,21 +216,21 @@ rejected message is never stored or gossiped, so that violations fail early
 at the time of `send` rather than too-late upon arrival at
 another peer.
 
-- **Every message must serialize.** Prefer types whose `Serialize`
-  cannot fail. `std::path::PathBuf`, for example, fails on paths that are
-  not UTF-8, and `send` would reject such a path with
+- **Every message must serialize.** Prefer types whose `Serialize` cannot
+  fail. `std::path::PathBuf`, for example, fails on paths that are not
+  UTF-8, and `send` would reject such a path with
   `EncodeError::Serialize`.
 - **Every message must successfully deserialize back to itself.**
   `send` checks that the deserialization of the serialization
-  of each message is equal to the original message, according to its own `Eq`
-  implementation. If not, it returns
+  of each message is equal to the original message, according to its own
+  `Eq` implementation. If not, it returns
   `EncodeError::Deserialize` or
   `EncodeError::Roundtrip`.
 - **Nesting depth must be bounded.** Decoding a message may recur at most
-  `PeerBuilder::message_depth_limit` steps (256 by default). `send`
-  rejects an over-deep value with
-  `EncodeError::TooDeep`,
-  rather than letting it (potentially) overflow the recipient's stack.
+  `PeerBuilder::message_depth_limit` steps (256 by default).
+  `send` rejects an over-deep value with
+  `EncodeError::TooDeep`, rather than letting
+  it (potentially) overflow the recipient's stack.
 
 Because CBOR carries field and variant *names*, reordering `struct` fields
 or `enum` variants does not break compatibility with prior versions of your
@@ -289,8 +287,8 @@ Notable aspects of this example:
   This is required to ensure a man-in-the-middle cannot interfere with
   gossip.
 - **Buffered reads**: the read-end of the connection is wrapped in a
-  `BufReader`, which is required by the type signature for
-  `Peer::gossip`, and ensures that reads do not invoke a syscall each.
+  `BufReader`, which is required by the type signature for `Peer::gossip`,
+  and ensures that reads do not invoke a syscall each.
 - **Nagle's algorithm disabled**: `TcpStream::set_nodelay(true)` is set on
   both ends, to prevent needless latency.
 
